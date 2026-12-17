@@ -1,0 +1,667 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { DirectionInput, ExhibitId, GameZone, NearbyExhibit, ProjectedBubble } from '../types/game';
+import { createExplorerCharacter } from './character';
+import { createSevenColorFireworks } from './fireworks';
+import { createTextureLibrary } from './textures';
+import { BoxCollider, buildForestWorld, CircleCollider } from './worldForest';
+import {
+  buildRongWorld,
+  DOOR_Z,
+  FLOOR_Y,
+  STAIR_END_Z,
+  STAIR_START_Z,
+} from './worldRong';
+
+export interface SceneSnapshot {
+  zone: GameZone;
+  currentAreaName: string;
+  nearbyExhibit: NearbyExhibit | null;
+}
+
+export interface GameSceneCallbacks {
+  onSnapshotChange: (snapshot: SceneSnapshot) => void;
+  onNpcBubblesUpdate?: (bubbles: ProjectedBubble[]) => void;
+  onWebglLost?: (lost: boolean) => void;
+}
+
+const PLAYER_RADIUS = 0.42;
+const MOVE_SPEED = 5.4;
+
+const _camTargetPos = new THREE.Vector3();
+const _camTargetLook = new THREE.Vector3();
+const _camCurrentLook = new THREE.Vector3(0, 1.8, -5);
+const _bubbleProjVec = new THREE.Vector3();
+const _dayBg = new THREE.Color(0x88b398);
+const _nightBg = new THREE.Color(0x12192b);
+
+export class GameSceneController {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private isSoftwareGl: boolean;
+  private frameId = 0;
+  private disposed = false;
+  private clock = new THREE.Clock();
+
+  private textures: ReturnType<typeof createTextureLibrary>;
+  private forest: ReturnType<typeof buildForestWorld>;
+  private rong: ReturnType<typeof buildRongWorld>;
+  private character: ReturnType<typeof createExplorerCharacter>;
+  private fireworks: ReturnType<typeof createSevenColorFireworks>;
+
+  private hemiLight: THREE.HemisphereLight;
+  private keyLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
+
+  private input: DirectionInput = { up: false, down: false, left: false, right: false };
+  private playerX = 0;
+  private playerZ = 4.2;
+  private playerY = 0;
+  private zone: GameZone = 'forest';
+  private isNight = false;
+  private doorUnlocked = false;
+  private completedIds = new Set<ExhibitId>();
+  private paused = false;
+  private modalOpen = false;
+  private victoryMode = false;
+  private lastSnapshotKey = '';
+  private callbacks: GameSceneCallbacks;
+
+  constructor(container: HTMLElement, callbacks: GameSceneCallbacks) {
+    this.container = container;
+    this.callbacks = callbacks;
+
+    this.isSoftwareGl = (() => {
+      try {
+        const gl = document.createElement('canvas').getContext('webgl2');
+        if (!gl) return true;
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param));
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return true;
+      }
+    })();
+
+    const width = container.clientWidth || window.innerWidth;
+    const height = container.clientHeight || window.innerHeight;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
+    );
+    this.renderer.setSize(width, height);
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(this.renderer.domElement);
+
+    this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = _dayBg.clone();
+    this.scene.fog = new THREE.FogExp2(0x88b398, 0.0155);
+
+    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 160);
+    this.camera.position.set(0, 5.2, 15.2);
+    this.camera.lookAt(_camCurrentLook);
+
+    // Studio environment reflection for bronze gongs & wood highlights
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    // 3-Point Warm/Cool Lighting Rig
+    this.hemiLight = new THREE.HemisphereLight(0xd9f2ff, 0x3b4d2b, 0.85);
+    this.scene.add(this.hemiLight);
+
+    this.keyLight = new THREE.DirectionalLight(0xfff1d6, 1.85);
+    this.keyLight.position.set(16, 26, 18);
+    this.keyLight.castShadow = !this.isSoftwareGl;
+    this.keyLight.shadow.mapSize.width = 2048;
+    this.keyLight.shadow.mapSize.height = 2048;
+    this.keyLight.shadow.camera.near = 2;
+    this.keyLight.shadow.camera.far = 75;
+    const d = 24;
+    this.keyLight.shadow.camera.left = -d;
+    this.keyLight.shadow.camera.right = d;
+    this.keyLight.shadow.camera.top = d;
+    this.keyLight.shadow.camera.bottom = -d;
+    this.keyLight.shadow.bias = -0.0005;
+    this.keyLight.shadow.normalBias = 0.02;
+    this.scene.add(this.keyLight);
+
+    this.rimLight = new THREE.DirectionalLight(0xa7d8de, 0.55);
+    this.rimLight.position.set(-14, 12, -24);
+    this.scene.add(this.rimLight);
+
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    this.textures = createTextureLibrary(maxAniso);
+
+    this.forest = buildForestWorld(this.textures);
+    this.scene.add(this.forest.group);
+
+    this.rong = buildRongWorld(this.textures, maxAniso, this.isSoftwareGl);
+    this.scene.add(this.rong.group);
+
+    this.character = createExplorerCharacter(this.scene, this.textures);
+    this.character.root.position.set(this.playerX, this.playerY, this.playerZ);
+    this.scene.add(this.character.root);
+
+    this.fireworks = createSevenColorFireworks(this.scene);
+
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
+
+    window.addEventListener('resize', this.handleResize);
+    this.tick();
+  }
+
+  private handleContextLost = (e: Event) => {
+    e.preventDefault();
+    this.callbacks.onWebglLost?.(true);
+  };
+
+  private handleContextRestored = () => {
+    this.callbacks.onWebglLost?.(false);
+  };
+
+  private handleResize = () => {
+    if (this.disposed) return;
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  public setDirectionInput(next: Partial<DirectionInput>) {
+    this.input = { ...this.input, ...next };
+  }
+
+  public setPaused(paused: boolean) {
+    this.paused = paused;
+    if (paused) {
+      this.input = { up: false, down: false, left: false, right: false };
+    }
+  }
+
+  public setModalOpen(open: boolean) {
+    this.modalOpen = open;
+    if (open) {
+      this.input = { up: false, down: false, left: false, right: false };
+    }
+  }
+
+  public setInteractingExhibit(id: ExhibitId | null) {
+    this.rong.setInteractingExhibit(id);
+  }
+
+  private syncLighting() {
+    if (this.zone === 'rong_interior') {
+      // Cozy, deep warm-brown wooden interior illuminated dramatically by SpotLights & volumetric cones
+      this.forest.group.visible = false;
+      this.hemiLight.color.setHex(0x5a3b20);
+      this.hemiLight.groundColor.setHex(0x22140a);
+      this.hemiLight.intensity = 0.18;
+      this.keyLight.intensity = 0.12;
+      this.keyLight.castShadow = false;
+      this.rimLight.intensity = 0.08;
+      (this.scene.background as THREE.Color).setHex(0x120a05);
+      (this.scene.fog as THREE.FogExp2).color.setHex(0x120a05);
+    } else {
+      this.forest.group.visible = true;
+      this.hemiLight.color.setHex(0xd9f2ff);
+      this.hemiLight.groundColor.setHex(0x3b4d2b);
+      this.keyLight.castShadow = !this.isSoftwareGl;
+      const targetBg = this.isNight ? _nightBg : _dayBg;
+      (this.scene.background as THREE.Color).copy(targetBg);
+      (this.scene.fog as THREE.FogExp2).color.copy(targetBg);
+      this.hemiLight.intensity = this.isNight ? 0.28 : 0.85;
+      this.keyLight.intensity = this.isNight ? 0.35 : 1.85;
+      this.rimLight.intensity = this.isNight ? 0.2 : 0.55;
+    }
+  }
+
+  public setDayNightMode(isNight: boolean) {
+    this.isNight = isNight;
+    this.rong.setNightMode(isNight);
+    this.syncLighting();
+  }
+
+  public markExhibitCompleted(id: ExhibitId) {
+    this.completedIds.add(id);
+    if (id === 'door') {
+      this.doorUnlocked = true;
+      this.rong.setDoorUnlocked(true);
+    }
+    this.character.triggerCorrectCelebration();
+    this.lastSnapshotKey = '';
+  }
+
+  public triggerVictory() {
+    this.victoryMode = true;
+    this.zone = 'forest';
+    this.rong.setInteriorMode(false);
+    this.syncLighting();
+    // Bring character out onto central plaza to celebrate under the 7-color fireworks!
+    this.playerX = 0;
+    this.playerZ = 1.6;
+    this.playerY = 0;
+    this.character.root.position.set(this.playerX, this.playerY, this.playerZ);
+    this.character.setVictoryMode(true);
+    this.fireworks.start();
+  }
+
+  public resetGame() {
+    this.victoryMode = false;
+    this.fireworks.stop();
+    this.character.setVictoryMode(false);
+    this.completedIds.clear();
+    this.doorUnlocked = false;
+    this.isNight = false;
+    this.rong.setDoorUnlocked(false);
+    this.rong.setInteriorMode(false);
+    this.rong.setInteractingExhibit(null);
+    this.rong.setNightMode(false);
+    this.zone = 'forest';
+    this.playerX = 0;
+    this.playerZ = 4.2;
+    this.playerY = 0;
+    this.character.root.position.set(this.playerX, this.playerY, this.playerZ);
+    this.syncLighting();
+    this.lastSnapshotKey = '';
+  }
+
+  public stepInsideIfReady() {
+    if (!this.doorUnlocked) return;
+    this.zone = 'rong_interior';
+    this.rong.setInteriorMode(true);
+    this.syncLighting();
+    this.playerX = 0;
+    this.playerZ = -9.6;
+    this.playerY = FLOOR_Y;
+    this.character.root.position.set(this.playerX, this.playerY, this.playerZ);
+    this.lastSnapshotKey = '';
+  }
+
+  private computeGroundY(x: number, z: number): number {
+    if (z <= STAIR_END_Z) {
+      return FLOOR_Y;
+    }
+    if (z >= STAIR_START_Z) {
+      return 0;
+    }
+    if (Math.abs(x) <= 1.35) {
+      const t = (STAIR_START_Z - z) / (STAIR_START_Z - STAIR_END_Z);
+      return THREE.MathUtils.clamp(t, 0, 1) * FLOOR_Y;
+    }
+    return 0;
+  }
+
+  private pushOutCircles(circles: CircleCollider[]) {
+    for (let i = 0; i < circles.length; i++) {
+      const c = circles[i];
+      const dx = this.playerX - c.x;
+      const dz = this.playerZ - c.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = PLAYER_RADIUS + c.radius;
+      if (dist < minDist) {
+        if (dist < 0.0001) {
+          this.playerZ += minDist;
+        } else {
+          const push = (minDist - dist) / dist;
+          this.playerX += dx * push;
+          this.playerZ += dz * push;
+        }
+      }
+    }
+  }
+
+  private pushOutBoxes(boxes: BoxCollider[]) {
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      const closestX = THREE.MathUtils.clamp(this.playerX, b.minX, b.maxX);
+      const closestZ = THREE.MathUtils.clamp(this.playerZ, b.minZ, b.maxZ);
+      const dx = this.playerX - closestX;
+      const dz = this.playerZ - closestZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+        const dist = Math.sqrt(distSq);
+        if (dist > 0.0001) {
+          const overlap = PLAYER_RADIUS - dist;
+          this.playerX += (dx / dist) * overlap;
+          this.playerZ += (dz / dist) * overlap;
+        } else {
+          // Inside box: push out along nearest edge
+          const dLeft = Math.abs(this.playerX - b.minX);
+          const dRight = Math.abs(b.maxX - this.playerX);
+          const dTop = Math.abs(this.playerZ - b.minZ);
+          const dBottom = Math.abs(b.maxZ - this.playerZ);
+          const minEdge = Math.min(dLeft, dRight, dTop, dBottom);
+          if (minEdge === dLeft) this.playerX = b.minX - PLAYER_RADIUS;
+          else if (minEdge === dRight) this.playerX = b.maxX + PLAYER_RADIUS;
+          else if (minEdge === dTop) this.playerZ = b.minZ - PLAYER_RADIUS;
+          else this.playerZ = b.maxZ + PLAYER_RADIUS;
+        }
+      }
+    }
+  }
+
+  private resolveMovement(delta: number): { vx: number; vz: number } {
+    if (this.paused || this.modalOpen || this.victoryMode) {
+      return { vx: 0, vz: 0 };
+    }
+
+    let dx = 0;
+    let dz = 0;
+    if (this.input.left) dx -= 1;
+    if (this.input.right) dx += 1;
+    if (this.input.up) dz -= 1;
+    if (this.input.down) dz += 1;
+
+    if (dx === 0 && dz === 0) {
+      return { vx: 0, vz: 0 };
+    }
+
+    const len = Math.hypot(dx, dz);
+    const vx = (dx / len) * MOVE_SPEED;
+    const vz = (dz / len) * MOVE_SPEED;
+
+    this.playerX += vx * delta;
+    this.playerZ += vz * delta;
+
+    if (this.zone === 'forest') {
+      // Outer forest boundary
+      this.playerX = THREE.MathUtils.clamp(this.playerX, -15.5, 10.4);
+      this.playerZ = THREE.MathUtils.clamp(this.playerZ, -8.8, 12.8);
+
+      // Keep player on stairs corridor when climbing above ground
+      if (this.playerZ < STAIR_START_Z - 0.1 && this.playerZ > STAIR_END_Z + 0.1) {
+        if (Math.abs(this.playerX) > 1.05 && this.playerY > 0.25) {
+          this.playerX = THREE.MathUtils.clamp(this.playerX, -1.05, 1.05);
+        }
+      }
+
+      // Porch width constraint
+      if (this.playerZ <= STAIR_END_Z + 0.1) {
+        this.playerX = THREE.MathUtils.clamp(this.playerX, -4.6, 4.6);
+      }
+
+      // Door barrier until Question 1 is answered
+      if (!this.doorUnlocked) {
+        if (this.playerZ < DOOR_Z + 0.65) {
+          this.playerZ = DOOR_Z + 0.65;
+        }
+      } else {
+        // Front wall left/right of open doorway
+        if (this.playerZ < DOOR_Z + 0.55 && Math.abs(this.playerX) > 1.05) {
+          this.playerZ = DOOR_Z + 0.55;
+        }
+        // Enter Nhà Rông interior seamlessly!
+        if (this.playerZ < DOOR_Z - 0.25 && Math.abs(this.playerX) <= 1.15) {
+          this.zone = 'rong_interior';
+          this.rong.setInteriorMode(true);
+          this.syncLighting();
+        }
+      }
+
+      this.pushOutBoxes(this.forest.boxColliders);
+      this.pushOutBoxes(this.rong.exteriorBoxColliders);
+      this.pushOutCircles(this.forest.colliders);
+      this.pushOutCircles(this.rong.exteriorCircleColliders);
+    } else {
+      // Interior Nhà Rông bounds
+      this.playerX = THREE.MathUtils.clamp(this.playerX, -7.55, 7.55);
+      this.playerZ = THREE.MathUtils.clamp(this.playerZ, -21.65, DOOR_Z + 0.4);
+
+      // Front wall blocks walking forward out except through the open doorway
+      if (this.playerZ > DOOR_Z - 0.45 && Math.abs(this.playerX) > 1.05) {
+        this.playerZ = DOOR_Z - 0.45;
+      }
+
+      // Exit back onto porch seamlessly!
+      if (this.playerZ > DOOR_Z + 0.25 && Math.abs(this.playerX) <= 1.15) {
+        this.zone = 'forest';
+        this.rong.setInteriorMode(false);
+        this.syncLighting();
+      }
+
+      this.pushOutCircles(this.rong.interiorCircleColliders);
+    }
+
+    this.playerY = this.computeGroundY(this.playerX, this.playerZ);
+    this.character.root.position.x = this.playerX;
+    this.character.root.position.z = this.playerZ;
+    return { vx, vz };
+  }
+
+  private findClosestExhibit(): NearbyExhibit | null {
+    let best: NearbyExhibit | null = null;
+    let bestDist = Infinity;
+
+    for (let i = 0; i < this.rong.exhibits.length; i++) {
+      const ex = this.rong.exhibits[i];
+      // Door only in forest; other exhibits only inside Nhà Rông
+      if (this.zone === 'forest' && ex.id !== 'door') continue;
+      if (this.zone === 'rong_interior' && ex.id === 'door') continue;
+      if (ex.id === 'door' && this.doorUnlocked) continue;
+
+      const dist = Math.hypot(this.playerX - ex.x, this.playerZ - ex.z);
+      if (dist <= ex.radius && dist < bestDist) {
+        bestDist = dist;
+        best = {
+          id: ex.id,
+          areaName: ex.areaName,
+          artifactTitle: ex.artifactTitle,
+          effectType: ex.effectType,
+          completed: this.completedIds.has(ex.id),
+          locked: ex.id !== 'door' && !this.doorUnlocked,
+        };
+      }
+    }
+    return best;
+  }
+
+  private computeCurrentAreaName(nearby: NearbyExhibit | null): string {
+    if (nearby) return nearby.areaName;
+    if (this.zone === 'forest') {
+      if (this.playerX > 6.5) return 'Thác Nước Đại Ngàn';
+      if (this.playerX < -6.8) return 'Cánh Rừng Nguyên Sinh';
+      if (this.playerZ < -5.8) return 'Bậc Thang Nhà Rông';
+      return 'Sân Nhà Rông';
+    }
+    if (this.playerX < -3 && this.playerZ > -15.5) return 'Khu vực Đàn T’rưng';
+    if (this.playerX < -1 && this.playerZ <= -15.5) return 'Khu vực Cồng Chiêng';
+    if (this.playerX > 3 && this.playerZ > -15.5) return 'Khu vực Nông Cụ';
+    if (this.playerX > 1 && this.playerZ <= -15.5) return 'Khu vực Thổ Cẩm';
+    return 'Không gian Nhà Rông';
+  }
+
+  private updateCamera(delta: number) {
+    if (this.victoryMode) {
+      // Wide celebratory front view framing the Nhà Rông roof, character & 7-color fireworks
+      _camTargetPos.set(0, 5.2, 16.2);
+      _camTargetLook.set(0, 5.4, -8.5);
+    } else if (this.zone === 'forest') {
+      // Fixed front-facing camera following player depth & lateral position
+      _camTargetPos.set(
+        this.playerX * 0.45,
+        this.playerY + 4.9,
+        this.playerZ + 11.2
+      );
+      _camTargetLook.set(
+        this.playerX * 0.35,
+        this.playerY + 1.85,
+        this.playerZ - 3.6
+      );
+    } else {
+      // Inside Nhà Rông: front-facing camera with generous wide-angle interior view
+      _camTargetPos.set(
+        this.playerX * 0.46,
+        FLOOR_Y + 3.45,
+        Math.max(this.playerZ + 7.2, -9.2)
+      );
+      _camTargetLook.set(
+        this.playerX * 0.38,
+        FLOOR_Y + 1.35,
+        this.playerZ - 4.8
+      );
+    }
+
+    const dampFactor = 6.5;
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camTargetPos.x, dampFactor, delta);
+    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camTargetPos.y, dampFactor, delta);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camTargetPos.z, dampFactor, delta);
+
+    _camCurrentLook.x = THREE.MathUtils.damp(_camCurrentLook.x, _camTargetLook.x, dampFactor, delta);
+    _camCurrentLook.y = THREE.MathUtils.damp(_camCurrentLook.y, _camTargetLook.y, dampFactor, delta);
+    _camCurrentLook.z = THREE.MathUtils.damp(_camCurrentLook.z, _camTargetLook.z, dampFactor, delta);
+    this.camera.lookAt(_camCurrentLook);
+  }
+
+  private tick = () => {
+    if (this.disposed) return;
+
+    const rawDelta = this.clock.getDelta();
+    const delta = Math.min(rawDelta, 0.08);
+    const elapsed = this.clock.getElapsedTime();
+
+    const { vx, vz } = this.resolveMovement(delta);
+    this.character.update(delta, elapsed, vx, vz, this.playerY);
+
+    const nearby = this.findClosestExhibit();
+    const areaName = this.computeCurrentAreaName(nearby);
+
+    this.forest.update(elapsed, delta);
+    this.rong.update(elapsed, delta, nearby?.id ?? null);
+
+    if (this.victoryMode) {
+      const bg = this.scene.background as THREE.Color;
+      bg.lerp(_nightBg, Math.min(1, delta * 1.4));
+      (this.scene.fog as THREE.FogExp2).color.copy(bg);
+      this.hemiLight.intensity = THREE.MathUtils.damp(this.hemiLight.intensity, 0.42, 2.0, delta);
+      this.keyLight.intensity = THREE.MathUtils.damp(this.keyLight.intensity, 0.72, 2.0, delta);
+      this.fireworks.update(delta);
+    }
+
+    this.updateCamera(delta);
+    this.renderer.render(this.scene, this.camera);
+
+    if (this.callbacks.onNpcBubblesUpdate) {
+      if (this.zone === 'forest' && !this.paused && !this.modalOpen && !this.victoryMode) {
+        const rawBubbles = this.rong.getActiveBubbles();
+        if (rawBubbles.length === 0) {
+          this.callbacks.onNpcBubblesUpdate([]);
+        } else {
+          const w = this.container.clientWidth || window.innerWidth;
+          const h = this.container.clientHeight || window.innerHeight;
+          const projected: ProjectedBubble[] = [];
+          for (let i = 0; i < rawBubbles.length; i++) {
+            const b = rawBubbles[i];
+            _bubbleProjVec.copy(b.worldPos).project(this.camera);
+            if (_bubbleProjVec.z >= -1 && _bubbleProjVec.z <= 1) {
+              const sx = (_bubbleProjVec.x * 0.5 + 0.5) * w;
+              const sy = (-_bubbleProjVec.y * 0.5 + 0.5) * h;
+              projected.push({
+                key: b.key,
+                x: sx,
+                y: sy,
+                text: b.text,
+                isFemale: b.isFemale,
+                opacity: b.opacity,
+              });
+            }
+          }
+          this.callbacks.onNpcBubblesUpdate(projected);
+        }
+      } else {
+        this.callbacks.onNpcBubblesUpdate([]);
+      }
+    }
+
+    const snapKey = `${this.zone}|${areaName}|${nearby?.id ?? ''}|${nearby?.completed ?? ''}`;
+    if (snapKey !== this.lastSnapshotKey) {
+      this.lastSnapshotKey = snapKey;
+      this.callbacks.onSnapshotChange({
+        zone: this.zone,
+        currentAreaName: areaName,
+        nearbyExhibit: nearby,
+      });
+    }
+
+    if (this.isSoftwareGl) {
+      this.afterDraw(this.tick);
+    } else {
+      this.frameId = requestAnimationFrame(this.tick);
+    }
+  };
+
+  private afterDraw(cb: () => void) {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (!gl || typeof gl.fenceSync !== 'function') {
+      this.frameId = window.setTimeout(cb, 80);
+      return;
+    }
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    const poll = () => {
+      if (this.disposed) {
+        if (sync) gl.deleteSync(sync);
+        return;
+      }
+      const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+      if (state === gl.UNSIGNALED) {
+        this.frameId = window.setTimeout(poll, 5);
+      } else {
+        if (sync) gl.deleteSync(sync);
+        this.frameId = window.setTimeout(cb, 80);
+      }
+    };
+    this.frameId = window.setTimeout(poll, 5);
+  }
+
+  public dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.frameId);
+    clearTimeout(this.frameId);
+    window.removeEventListener('resize', this.handleResize);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
+
+    this.character.dispose();
+    this.fireworks.dispose();
+    this.rong.dispose();
+    this.textures.disposeAll();
+
+    this.scene.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh || (obj as THREE.Points).isPoints) {
+        const renderable = obj as THREE.Mesh | THREE.Points;
+        renderable.geometry?.dispose();
+        if (Array.isArray(renderable.material)) {
+          renderable.material.forEach((m) => m.dispose());
+        } else if (renderable.material) {
+          renderable.material.dispose();
+        }
+      }
+    });
+    this.scene.environment?.dispose();
+    this.scene.environment = null;
+
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+}

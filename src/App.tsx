@@ -1,0 +1,384 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BookOpen, DoorOpen, Hand, Moon, Pause, Sun, Volume2, VolumeX } from 'lucide-react';
+import { soundManager } from './engine/audio';
+import { GuideModal } from './components/GuideModal';
+import { NpcSpeechOverlay, NpcSpeechOverlayHandle } from './components/NpcSpeechOverlay';
+import { PauseModal } from './components/PauseModal';
+import { QuizModal } from './components/QuizModal';
+import { TouchDpad } from './components/TouchDpad';
+import { VictoryOverlay } from './components/VictoryOverlay';
+import { QUESTION_BY_ID } from './data/questions';
+import { GameSceneController } from './engine/GameScene';
+import {
+  CulturalQuestion,
+  DirectionInput,
+  ExhibitId,
+  GameZone,
+  NearbyExhibit,
+} from './types/game';
+
+export default function App() {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<GameSceneController | null>(null);
+  const bubblesRef = useRef<NpcSpeechOverlayHandle | null>(null);
+
+  const [completedIds, setCompletedIds] = useState<ExhibitId[]>([]);
+  const [zone, setZone] = useState<GameZone>('forest');
+  const [currentAreaName, setCurrentAreaName] = useState('Sân Nhà Rông');
+  const [nearbyExhibit, setNearbyExhibit] = useState<NearbyExhibit | null>(null);
+  const [activeQuestion, setActiveQuestion] = useState<CulturalQuestion | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const [isCompleted, setIsCompleted] = useState(false);
+  const [isNight, setIsNight] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [webglLost, setWebglLost] = useState(false);
+
+  const doorUnlocked = completedIds.includes('door');
+
+  // Initialize sound on first user interaction after intro closes (or on Skip click)
+  useEffect(() => {
+    const handleFirstInteraction = (e: Event) => {
+      const introEl = document.getElementById('intro-screen');
+      const skipBtn = document.getElementById('skip-intro-btn');
+      const isSkipClick = Boolean(
+        skipBtn && e.target instanceof Node && skipBtn.contains(e.target)
+      );
+      if (
+        introEl &&
+        introEl.style.display !== 'none' &&
+        introEl.style.opacity !== '0' &&
+        !isSkipClick
+      ) {
+        return;
+      }
+      soundManager.init();
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+    };
+    window.addEventListener('pointerdown', handleFirstInteraction);
+    window.addEventListener('keydown', handleFirstInteraction);
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+      soundManager.dispose();
+    };
+  }, []);
+
+  // Mount Three.js scene once
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const controller = new GameSceneController(container, {
+      onSnapshotChange: (snap) => {
+        setZone(snap.zone);
+        setCurrentAreaName(snap.currentAreaName);
+        setNearbyExhibit(snap.nearbyExhibit);
+      },
+      onNpcBubblesUpdate: (bubbles) => {
+        bubblesRef.current?.updateBubbles(bubbles);
+      },
+      onWebglLost: (lost) => setWebglLost(lost),
+    });
+
+    engineRef.current = controller;
+
+    return () => {
+      controller.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  // Sync pause & modal state to 3D engine
+  useEffect(() => {
+    engineRef.current?.setPaused(isPaused || showGuide);
+  }, [isPaused, showGuide]);
+
+  useEffect(() => {
+    engineRef.current?.setModalOpen(activeQuestion !== null);
+    engineRef.current?.setInteractingExhibit(activeQuestion?.id ?? null);
+  }, [activeQuestion]);
+
+  const toggleDayNight = () => {
+    const next = !isNight;
+    setIsNight(next);
+    engineRef.current?.setDayNightMode(next);
+    soundManager.setNight(next);
+  };
+
+  const toggleMute = () => {
+    const next = !isMuted;
+    setIsMuted(next);
+    soundManager.setMuted(next);
+  };
+
+  const openNearbyExhibit = useCallback(() => {
+    if (!nearbyExhibit || isPaused || showGuide || isCompleted) return;
+    const q = QUESTION_BY_ID[nearbyExhibit.id];
+    if (q) {
+      setActiveQuestion(q);
+    }
+  }, [nearbyExhibit, isPaused, showGuide, isCompleted]);
+
+  const handleCloseQuestion = useCallback(() => {
+    const justClosedId = activeQuestion?.id;
+    setActiveQuestion(null);
+
+    if (justClosedId === 'door' && completedIds.includes('door') && zone === 'forest') {
+      engineRef.current?.stepInsideIfReady();
+    }
+
+    if (completedIds.length >= 10 && !isCompleted) {
+      setIsCompleted(true);
+      engineRef.current?.triggerVictory();
+    }
+  }, [activeQuestion, completedIds, zone, isCompleted]);
+
+  // Keyboard controls (WASD / Arrow keys + E/Space to interact + Escape to pause)
+  useEffect(() => {
+    const mapKey = (key: string): keyof DirectionInput | null => {
+      switch (key.toLowerCase()) {
+        case 'w':
+        case 'arrowup':
+          return 'up';
+        case 's':
+        case 'arrowdown':
+          return 'down';
+        case 'a':
+        case 'arrowleft':
+          return 'left';
+        case 'd':
+        case 'arrowright':
+          return 'right';
+        default:
+          return null;
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const introEl = document.getElementById('intro-screen');
+      if (introEl && introEl.style.display !== 'none' && introEl.style.opacity !== '0') {
+        return;
+      }
+      const dir = mapKey(e.key);
+      if (dir) {
+        e.preventDefault();
+        engineRef.current?.setDirectionInput({ [dir]: true });
+        return;
+      }
+      if ((e.key === 'e' || e.key === 'E' || e.key === ' ') && !activeQuestion && !showGuide) {
+        if (nearbyExhibit && !isPaused && !isCompleted) {
+          e.preventDefault();
+          openNearbyExhibit();
+        }
+      }
+      if (e.key === 'Escape') {
+        if (showGuide) {
+          setShowGuide(false);
+        } else if (activeQuestion) {
+          handleCloseQuestion();
+        } else if (!isCompleted) {
+          setIsPaused((p) => !p);
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      const dir = mapKey(e.key);
+      if (dir) {
+        engineRef.current?.setDirectionInput({ [dir]: false });
+      }
+    };
+
+    const onBlur = () => {
+      engineRef.current?.setDirectionInput({
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+      });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [activeQuestion, nearbyExhibit, isPaused, showGuide, isCompleted, openNearbyExhibit, handleCloseQuestion]);
+
+  const handleDirectionChange = useCallback(
+    (dir: keyof DirectionInput, pressed: boolean) => {
+      engineRef.current?.setDirectionInput({ [dir]: pressed });
+    },
+    []
+  );
+
+  const handleCorrectAnswer = useCallback(
+    (id: ExhibitId) => {
+      engineRef.current?.markExhibitCompleted(id);
+      setCompletedIds((prev) => {
+        if (prev.includes(id)) return prev;
+        return [...prev, id];
+      });
+    },
+    []
+  );
+
+  const handleRestart = useCallback(() => {
+    setIsPaused(false);
+    setActiveQuestion(null);
+    setIsCompleted(false);
+    setCompletedIds([]);
+    setIsNight(false);
+    soundManager.setNight(false);
+    engineRef.current?.resetGame();
+  }, []);
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-[#0e1612]">
+      {/* Dedicated isolated WebGL canvas mount */}
+      <div ref={mountRef} className="absolute inset-0 h-full w-full" />
+
+      {/* Nighttime Campfire NPC Speech Bubbles Overlay */}
+      <NpcSpeechOverlay ref={bubblesRef} />
+
+      {webglLost && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#121915] p-6 text-center">
+          <div className="max-w-sm rounded-2xl border border-amber-200/20 bg-[#1d1610] p-6">
+            <h2 className="font-display text-xl font-semibold text-amber-50">
+              Đang khôi phục đồ họa 3D
+            </h2>
+            <p className="mt-2 text-sm text-stone-300">
+              Trình duyệt tạm thời giải phóng ngữ cảnh WebGL. Vui lòng đợi trong giây lát hoặc tải lại trang.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Minimal HUD Layer */}
+      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-5">
+        {/* Top Row: Progress + Current Area & Pause */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="pointer-events-auto rounded-xl border border-amber-200/20 bg-[#16100c]/88 px-4 py-2.5 shadow-lg">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
+              <span className="font-semibold text-amber-300 tabular-nums">
+                Đã hoàn thành: {completedIds.length}/10
+              </span>
+              <span aria-hidden="true" className="text-stone-500">
+                ·
+              </span>
+              <span className="font-medium text-stone-100">{currentAreaName}</span>
+            </div>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleDayNight}
+              aria-label={isNight ? 'Chuyển sang chế độ Ngày' : 'Chuyển sang chế độ Đêm'}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-200/20 bg-[#16100c]/88 text-amber-300 shadow-lg transition-colors hover:bg-[#261c15] focus-visible:outline-2 focus-visible:outline-amber-400"
+              title={isNight ? 'Đang là Ban Đêm (Bấm để sang Ngày)' : 'Đang là Ban Ngày (Bấm để sang Đêm)'}
+            >
+              {isNight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-200/20 bg-[#16100c]/88 text-amber-300 shadow-lg transition-colors hover:bg-[#261c15] focus-visible:outline-2 focus-visible:outline-amber-400"
+              title={isMuted ? 'Đang tắt tiếng (Bấm để bật)' : 'Đang bật tiếng (Bấm để tắt)'}
+            >
+              {isMuted ? <VolumeX className="h-4 w-4 text-stone-400" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowGuide(true)}
+              aria-label="Hướng dẫn chơi"
+              title="Hướng dẫn chơi"
+              className="flex h-10 items-center gap-2 rounded-xl border border-amber-200/20 bg-[#16100c]/88 px-3 text-sm font-medium text-stone-100 shadow-lg transition-colors hover:bg-[#261c15] focus-visible:outline-2 focus-visible:outline-amber-400 whitespace-nowrap"
+            >
+              <BookOpen className="h-4 w-4 text-amber-300" />
+              <span className="hidden sm:inline">Hướng dẫn</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsPaused(true)}
+              aria-label="Tạm dừng trò chơi"
+              title="Tạm dừng trò chơi"
+              className="flex h-10 items-center gap-2 rounded-xl border border-amber-200/20 bg-[#16100c]/88 px-3 text-sm font-medium text-stone-100 shadow-lg transition-colors hover:bg-[#261c15] focus-visible:outline-2 focus-visible:outline-amber-400 whitespace-nowrap sm:px-3.5"
+            >
+              <Pause className="h-4 w-4 text-amber-300" />
+              <span className="hidden sm:inline">Tạm dừng</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Row: 4-Direction Touch D-pad (left) & Contextual Interact Button (right) */}
+        {!isCompleted && (
+          <div className="flex items-end justify-between gap-4">
+            <TouchDpad onDirectionChange={handleDirectionChange} />
+
+            <div className="pointer-events-auto flex flex-col items-end gap-2">
+              {zone === 'forest' && doorUnlocked && (
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.stepInsideIfReady()}
+                  className="flex items-center gap-2 rounded-xl border border-amber-300/35 bg-[#1b140f]/92 px-4 py-2.5 text-sm font-medium text-amber-100 shadow-lg transition-colors hover:bg-[#2b2017] whitespace-nowrap"
+                >
+                  <DoorOpen className="h-4 w-4 text-amber-300" />
+                  <span>Bước vào Nhà Rông</span>
+                </button>
+              )}
+
+              {nearbyExhibit && (
+                <button
+                  type="button"
+                  onClick={openNearbyExhibit}
+                  className="flex items-center gap-2.5 rounded-2xl border border-amber-300/50 bg-amber-400 px-5 py-3.5 text-sm font-semibold text-stone-950 shadow-xl transition-transform duration-150 hover:bg-amber-300 active:scale-95 focus-visible:outline-2 focus-visible:outline-white sm:text-base whitespace-nowrap"
+                >
+                  <Hand className="h-5 w-5 shrink-0" />
+                  <span>
+                    {nearbyExhibit.completed ? 'Xem lại' : 'Tương tác'} ·{' '}
+                    {nearbyExhibit.artifactTitle}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Question Modal */}
+      {activeQuestion && (
+        <QuizModal
+          question={activeQuestion}
+          alreadyCompleted={completedIds.includes(activeQuestion.id)}
+          onCorrectAnswer={handleCorrectAnswer}
+          onClose={handleCloseQuestion}
+        />
+      )}
+
+      {/* Guide Modal */}
+      {showGuide && <GuideModal onClose={() => setShowGuide(false)} />}
+
+      {/* Pause Modal */}
+      {isPaused && !isCompleted && (
+        <PauseModal
+          completedCount={completedIds.length}
+          onResume={() => setIsPaused(false)}
+          onRestart={handleRestart}
+        />
+      )}
+
+      {/* Victory Overlay with 7-color fireworks */}
+      {isCompleted && <VictoryOverlay onRestart={handleRestart} />}
+    </div>
+  );
+}

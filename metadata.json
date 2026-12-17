@@ -1,0 +1,6 @@
+{
+  "name": "Sắc Màu Đại Ngàn",
+  "description": "Trò chơi 3D khám phá rừng đại ngàn và không gian văn hóa Nhà Rông Tây Nguyên.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
