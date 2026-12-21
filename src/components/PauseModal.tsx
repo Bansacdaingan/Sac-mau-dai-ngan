@@ -1,5 +1,6 @@
 import React from 'react';
 import { Play, RotateCcw } from 'lucide-react';
+import { soundManager } from '../engine/audio';
 
 interface PauseModalProps {
   completedCount: number;
@@ -36,7 +37,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
           <button
             type="button"
-            onClick={onResume}
+            onClick={() => {
+              soundManager.playClickSfx();
+              onResume();
+            }}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-semibold text-stone-950 transition-colors hover:bg-amber-300 whitespace-nowrap"
           >
             <Play className="h-4 w-4" />

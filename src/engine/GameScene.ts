@@ -223,19 +223,21 @@ export class GameSceneController {
 
   private syncLighting() {
     if (this.zone === 'rong_interior') {
-      // Cozy, deep warm-brown wooden interior illuminated dramatically by SpotLights & volumetric cones
+      // Lowered, calm warm-brown wooden interior illuminated softly by SpotLights
       this.forest.group.visible = false;
-      this.hemiLight.color.setHex(0x6b4728);
-      this.hemiLight.groundColor.setHex(0x28180c);
-      this.hemiLight.intensity = 0.24;
-      this.keyLight.intensity = 0.16;
+      this.scene.environmentIntensity = 0.25;
+      this.hemiLight.color.setHex(0x4a3019);
+      this.hemiLight.groundColor.setHex(0x1a0f07);
+      this.hemiLight.intensity = 0.14;
+      this.keyLight.intensity = 0.08;
       this.keyLight.castShadow = false;
-      this.rimLight.intensity = 0.12;
-      this.fillLight.intensity = 0.12;
-      (this.scene.background as THREE.Color).setHex(0x120a05);
-      (this.scene.fog as THREE.FogExp2).color.setHex(0x120a05);
+      this.rimLight.intensity = 0.05;
+      this.fillLight.intensity = 0.05;
+      (this.scene.background as THREE.Color).setHex(0x0c0704);
+      (this.scene.fog as THREE.FogExp2).color.setHex(0x0c0704);
     } else {
       this.forest.group.visible = true;
+      this.scene.environmentIntensity = 1.0;
       this.hemiLight.color.setHex(0xe4f5ff);
       this.hemiLight.groundColor.setHex(0x425631);
       this.keyLight.castShadow = !this.isSoftwareGl;

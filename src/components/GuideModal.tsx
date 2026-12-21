@@ -81,8 +81,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({ onClose }) => {
             </div>
             <p className="flex items-start gap-2">
               <span>
-                Bấm nút Mặt trời / Mặt trăng ở góc trên bên phải để chuyển đổi cảnh Ngày và Đêm hội lửa trại, hoặc bấm nút{' '}
-                <Volume2 className="inline h-3.5 w-3.5 text-amber-300" /> để bật / tắt âm thanh.
+                Bấm nút Mặt trời / Mặt trăng ở góc trên bên phải để chuyển đổi cảnh Ngày và Đêm hội lửa trại, hoặc dùng nút{' '}
+                <Volume2 className="inline h-3.5 w-3.5 text-amber-300" /> cùng thanh trượt âm lượng để bật / tắt và điều chỉnh âm thanh.
               </span>
             </p>
           </div>

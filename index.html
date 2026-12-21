@@ -71,6 +71,8 @@
         function closeIntro() {
           if (closed) return;
           closed = true;
+          introScreen.removeEventListener('pointerdown', unmuteOnInteraction);
+          window.removeEventListener('keydown', unmuteOnInteraction);
           try {
             video.pause();
           } catch (e) {}
@@ -97,9 +99,27 @@
           }
         }
 
-        video.addEventListener('ended', closeIntro);
-        video.addEventListener('error', closeIntro);
-        skipBtn.addEventListener('click', closeIntro);
+        function unmuteOnInteraction(e) {
+          if (closed || !video.muted) return;
+          if (e.target === skipBtn || skipBtn.contains(e.target)) return;
+          video.muted = false;
+          if (video.paused) {
+            var p = video.play();
+            if (p && typeof p.catch === 'function') p.catch(function () {});
+          }
+        }
+
+        introScreen.addEventListener('pointerdown', unmuteOnInteraction);
+        window.addEventListener('keydown', unmuteOnInteraction, { once: true });
+        video.addEventListener('ended', function () {
+          closeIntro(false);
+        });
+        video.addEventListener('error', function () {
+          closeIntro(false);
+        });
+        skipBtn.addEventListener('click', function () {
+          closeIntro(true);
+        });
 
         startPlayback();
       })();

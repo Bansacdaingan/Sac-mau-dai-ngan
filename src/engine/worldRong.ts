@@ -108,20 +108,22 @@ export function buildRongWorld(
   let interactingId: ExhibitId | null = null;
   let isNight = false;
 
-  // Solid, opaque shared materials with warm sheen for spotlight reflections & DoubleSide enclosure
+  // Solid, opaque shared materials with muted, deep smoked-timber & antique tones
   const darkWoodMat = new THREE.MeshStandardMaterial({
+    color: 0xbda895,
     map: textures.woodDark,
-    roughness: 0.66,
-    metalness: 0.06,
+    roughness: 0.78,
+    metalness: 0.04,
     side: THREE.DoubleSide,
     transparent: false,
     opacity: 1,
     depthWrite: true,
   });
   const warmWoodMat = new THREE.MeshStandardMaterial({
+    color: 0xa17f64,
     map: textures.woodWarm,
-    roughness: 0.54,
-    metalness: 0.08,
+    roughness: 0.72,
+    metalness: 0.04,
     side: THREE.DoubleSide,
     transparent: false,
     opacity: 1,
@@ -137,33 +139,36 @@ export function buildRongWorld(
     depthWrite: true,
   });
   const bambooMat = new THREE.MeshStandardMaterial({
+    color: 0xc8bc98,
     map: textures.bamboo,
-    roughness: 0.42,
-    metalness: 0.05,
+    roughness: 0.56,
+    metalness: 0.03,
     transparent: false,
     opacity: 1,
     depthWrite: true,
   });
   const rattanMat = new THREE.MeshStandardMaterial({
-    color: 0x3b2615,
-    roughness: 0.8,
-    metalness: 0.04,
+    color: 0x332011,
+    roughness: 0.85,
+    metalness: 0.03,
     transparent: false,
     opacity: 1,
     depthWrite: true,
   });
   const bronzeMat = new THREE.MeshStandardMaterial({
+    color: 0xc9a972,
     map: textures.bronzeGong,
-    roughness: 0.22,
-    metalness: 0.88,
+    roughness: 0.36,
+    metalness: 0.76,
     transparent: false,
     opacity: 1,
     depthWrite: true,
   });
   const wovenMat = new THREE.MeshStandardMaterial({
+    color: 0xbeaa8e,
     map: textures.wovenBamboo,
-    roughness: 0.78,
-    metalness: 0.03,
+    roughness: 0.84,
+    metalness: 0.02,
     transparent: false,
     opacity: 1,
     depthWrite: true,
@@ -399,11 +404,6 @@ export function buildRongWorld(
   group.add(ridgeBeam);
 
   for (let z = -20.5; z <= -10.5; z += 2.5) {
-    const tieBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 15.6, 8), darkWoodMat);
-    tieBeam.rotation.z = Math.PI / 2;
-    tieBeam.position.set(0, FLOOR_Y + 3.25, z);
-    group.add(tieBeam);
-
     [-1, 1].forEach((side) => {
       const rafterCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 8.1, FLOOR_Y + 3.2, z),
@@ -1586,17 +1586,19 @@ export function buildRongWorld(
   // EXHIBIT 7 & 8: KHU VỰC THỔ CẨM (Right Back Interior)
   // =========================================================================
   const baNaMat = new THREE.MeshStandardMaterial({
+    color: 0xb8aa9c,
     map: textures.brocadeBaNa,
-    roughness: 0.88,
-    metalness: 0.02,
+    roughness: 0.9,
+    metalness: 0.01,
     side: THREE.DoubleSide,
     transparent: false,
     depthWrite: true,
   });
   const giaRaiMat = new THREE.MeshStandardMaterial({
+    color: 0xb8aa9c,
     map: textures.brocadeGiaRai,
-    roughness: 0.88,
-    metalness: 0.02,
+    roughness: 0.9,
+    metalness: 0.01,
     side: THREE.DoubleSide,
     transparent: false,
     depthWrite: true,
@@ -1848,7 +1850,7 @@ export function buildRongWorld(
   const interiorSpotLights: THREE.SpotLight[] = [];
   const volumetricCones: THREE.Mesh[] = [];
   const volumetricUniforms = {
-    uColor: { value: new THREE.Color(0xffcb7d) },
+    uColor: { value: new THREE.Color(0xffd282) },
     uIntensity: { value: 0.0 },
     uTime: { value: 0.0 },
   };
@@ -1878,13 +1880,13 @@ export function buildRongWorld(
       void main() {
         float topFade = smoothstep(1.0, 0.88, vUv.y);
         float bottomFade = smoothstep(0.0, 0.90, vUv.y);
-        float verticalFade = pow(bottomFade, 1.35) * topFade;
+        float verticalFade = pow(bottomFade, 1.2) * topFade;
 
         float ndotv = abs(dot(normalize(vNormal), normalize(vViewDir)));
-        float edgeFade = pow(smoothstep(0.06, 0.88, ndotv), 1.65);
+        float edgeFade = pow(smoothstep(0.05, 0.86, ndotv), 1.55);
 
         float shimmer = 0.94 + 0.06 * sin(uTime * 1.4 + vUv.y * 5.0);
-        float alpha = verticalFade * edgeFade * shimmer * 0.28 * uIntensity;
+        float alpha = verticalFade * edgeFade * shimmer * 0.34 * uIntensity;
         gl_FragColor = vec4(uColor, alpha);
       }
     `,
@@ -1896,14 +1898,14 @@ export function buildRongWorld(
   disposableMaterials.push(volumetricBeamMat);
 
   const spotSpecs: Array<{ lx: number; lz: number; tx: number; tz: number; baseIntensity: number }> = [
-    { lx: -5.2, lz: -12.1, tx: -5.6, tz: -12.2, baseIntensity: 56 }, // Đàn T'rưng
-    { lx: -3.6, lz: -18.2, tx: -3.8, tz: -18.4, baseIntensity: 58 }, // Cồng Chiêng
-    { lx: 5.2, lz: -12.1, tx: 5.6, tz: -12.2, baseIntensity: 56 },   // Nông Cụ & Gùi
-    { lx: 3.6, lz: -18.2, tx: 3.8, tz: -18.4, baseIntensity: 58 },   // Thổ Cẩm
-    { lx: 0.0, lz: -14.6, tx: 0.0, tz: -14.8, baseIntensity: 46 },   // Bếp Lửa & Cột Cái
+    { lx: -5.2, lz: -12.1, tx: -5.6, tz: -12.2, baseIntensity: 68 }, // Đàn T'rưng
+    { lx: -3.6, lz: -18.2, tx: -3.8, tz: -18.4, baseIntensity: 72 }, // Cồng Chiêng
+    { lx: 5.2, lz: -12.1, tx: 5.6, tz: -12.2, baseIntensity: 68 },   // Nông Cụ & Gùi
+    { lx: 3.6, lz: -18.2, tx: 3.8, tz: -18.4, baseIntensity: 72 },   // Thổ Cẩm
+    { lx: 0.0, lz: -14.6, tx: 0.0, tz: -14.8, baseIntensity: 56 },   // Bếp Lửa & Cột Cái
   ];
-  const lampShadeMat = new THREE.MeshStandardMaterial({ color: 0x3b2615, roughness: 0.72, metalness: 0.08, side: THREE.DoubleSide, transparent: false, depthWrite: true });
-  const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xffdf99 });
+  const lampShadeMat = new THREE.MeshStandardMaterial({ color: 0x301e10, roughness: 0.78, metalness: 0.05, side: THREE.DoubleSide, transparent: false, depthWrite: true });
+  const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a3 });
   disposableMaterials.push(lampShadeMat, lampBulbMat);
 
   // Warm porch bamboo lanterns flanking the front entrance
@@ -1939,7 +1941,7 @@ export function buildRongWorld(
     shade.position.set(sp.lx, lampY + 0.04, sp.lz);
     group.add(shade);
 
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), lampBulbMat);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), lampBulbMat);
     bulb.position.set(sp.lx, lampY - 0.04, sp.lz);
     group.add(bulb);
 
@@ -1950,13 +1952,13 @@ export function buildRongWorld(
     group.add(beamCone);
     volumetricCones.push(beamCone);
 
-    const spot = new THREE.SpotLight(0xffcb7d, 0, 10.5, Math.PI / 4.6, 0.65, 2.0);
+    const spot = new THREE.SpotLight(0xffd58a, 0, 13.5, Math.PI / 4.2, 0.58, 1.65);
     spot.position.set(sp.lx, lampY - 0.08, sp.lz);
     spot.target.position.set(sp.tx, FLOOR_Y + 0.4, sp.tz);
     spot.castShadow = false;
     spot.shadow.mapSize.set(512, 512);
     spot.shadow.camera.near = 0.5;
-    spot.shadow.camera.far = 10.5;
+    spot.shadow.camera.far = 13.5;
     spot.shadow.bias = -0.0008;
     spot.shadow.normalBias = 0.02;
     spot.userData.targetIntensity = sp.baseIntensity;
@@ -1977,8 +1979,8 @@ export function buildRongWorld(
     group: archGroup,
     glowRing: createGlowRing(0, FLOOR_Y, -14.8, 0xff8c38),
     extraEffect: (elapsed, isNear, isInteracting) => {
-      emberMat.emissiveIntensity = (isInteracting ? 2.1 : 1.3) + Math.sin(elapsed * 6) * 0.25;
-      hearthLight.intensity = (isInteracting ? 3.8 : isNear ? 3.0 : 2.3) + Math.sin(elapsed * 7.5) * 0.3;
+      emberMat.emissiveIntensity = (isInteracting ? 1.6 : 1.0) + Math.sin(elapsed * 6) * 0.2;
+      hearthLight.intensity = (isInteracting ? 2.6 : isNear ? 2.1 : 1.6) + Math.sin(elapsed * 7.5) * 0.22;
       flames.forEach((f, idx) => {
         const s = 1 + Math.sin(elapsed * 9 + idx * 1.7) * 0.14;
         f.scale.set(1, s, 1);
@@ -2209,7 +2211,7 @@ export function buildRongWorld(
         const isNear = nearId === ex.id;
         const isInteracting = interactingId === ex.id;
         const mat = ex.glowRing.material as THREE.MeshBasicMaterial;
-        const targetOp = isInteracting ? 0.85 : isNear ? 0.65 + Math.sin(elapsed * 4) * 0.15 : 0.22;
+        const targetOp = isInteracting ? 0.65 : isNear ? 0.45 + Math.sin(elapsed * 4) * 0.1 : 0.14;
         mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOp, 0.15);
         ex.glowRing.scale.setScalar(isNear || isInteracting ? 1.08 + Math.sin(elapsed * 3) * 0.04 : 1.0);
         if (ex.extraEffect) {

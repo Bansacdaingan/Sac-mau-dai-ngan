@@ -31,36 +31,37 @@ export default function App() {
   const [showGuide, setShowGuide] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [isNight, setIsNight] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(() => soundManager.isMuted());
+  const [volume, setVolume] = useState(() => soundManager.getVolume());
   const [webglLost, setWebglLost] = useState(false);
 
   const doorUnlocked = completedIds.includes('door');
 
-  // Initialize sound on first user interaction after intro closes (or on Skip click)
+  // Unlock AudioContext on very first user touch/click/keydown and start BGM + opening gong once intro closes
   useEffect(() => {
-    const handleFirstInteraction = (e: Event) => {
-      const introEl = document.getElementById('intro-screen');
-      const skipBtn = document.getElementById('skip-intro-btn');
-      const isSkipClick = Boolean(
-        skipBtn && e.target instanceof Node && skipBtn.contains(e.target)
-      );
-      if (
-        introEl &&
-        introEl.style.display !== 'none' &&
-        introEl.style.opacity !== '0' &&
-        !isSkipClick
-      ) {
-        return;
-      }
-      soundManager.init();
-      window.removeEventListener('pointerdown', handleFirstInteraction);
-      window.removeEventListener('keydown', handleFirstInteraction);
+    const handleUnlock = () => {
+      soundManager.unlock();
     };
-    window.addEventListener('pointerdown', handleFirstInteraction);
-    window.addEventListener('keydown', handleFirstInteraction);
+
+    const handleIntroClosed = () => {
+      soundManager.startGameAudio(true);
+    };
+
+    window.addEventListener('pointerdown', handleUnlock, { capture: true });
+    window.addEventListener('touchstart', handleUnlock, { capture: true });
+    window.addEventListener('keydown', handleUnlock, { capture: true });
+    window.addEventListener('sacmau:intro-closed', handleIntroClosed);
+
+    const win = window as unknown as { __sacmauIntroClosed?: boolean };
+    if (win.__sacmauIntroClosed) {
+      soundManager.startGameAudio(true);
+    }
+
     return () => {
-      window.removeEventListener('pointerdown', handleFirstInteraction);
-      window.removeEventListener('keydown', handleFirstInteraction);
+      window.removeEventListener('pointerdown', handleUnlock, { capture: true });
+      window.removeEventListener('touchstart', handleUnlock, { capture: true });
+      window.removeEventListener('keydown', handleUnlock, { capture: true });
+      window.removeEventListener('sacmau:intro-closed', handleIntroClosed);
       soundManager.dispose();
     };
   }, []);
@@ -101,6 +102,7 @@ export default function App() {
   }, [activeQuestion]);
 
   const toggleDayNight = () => {
+    soundManager.playClickSfx();
     const next = !isNight;
     setIsNight(next);
     engineRef.current?.setDayNightMode(next);
@@ -108,13 +110,40 @@ export default function App() {
   };
 
   const toggleMute = () => {
-    const next = !isMuted;
-    setIsMuted(next);
-    soundManager.setMuted(next);
+    soundManager.unlock();
+    const currentlyMuted = isMuted || volume <= 0;
+    if (currentlyMuted) {
+      if (volume <= 0) {
+        const restored = 0.85;
+        setVolume(restored);
+        soundManager.setVolume(restored);
+      }
+      setIsMuted(false);
+      soundManager.setMuted(false);
+      soundManager.playClickSfx();
+    } else {
+      setIsMuted(true);
+      soundManager.setMuted(true);
+    }
+  };
+
+  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    soundManager.unlock();
+    const nextVolume = Number.parseFloat(e.target.value);
+    setVolume(nextVolume);
+    soundManager.setVolume(nextVolume);
+    if (nextVolume <= 0) {
+      setIsMuted(true);
+      soundManager.setMuted(true);
+    } else if (isMuted) {
+      setIsMuted(false);
+      soundManager.setMuted(false);
+    }
   };
 
   const openNearbyExhibit = useCallback(() => {
     if (!nearbyExhibit || isPaused || showGuide || isCompleted) return;
+    soundManager.playClickSfx();
     const q = QUESTION_BY_ID[nearbyExhibit.id];
     if (q) {
       setActiveQuestion(q);
@@ -131,6 +160,7 @@ export default function App() {
 
     if (completedIds.length >= 10 && !isCompleted) {
       setIsCompleted(true);
+      soundManager.playVictoryFanfare();
       engineRef.current?.triggerVictory();
     }
   }, [activeQuestion, completedIds, zone, isCompleted]);
@@ -217,20 +247,16 @@ export default function App() {
   const handleCorrectAnswer = useCallback(
     (id: ExhibitId) => {
       engineRef.current?.markExhibitCompleted(id);
-      setCompletedIds((prev) => {
-        if (prev.includes(id)) return prev;
-        const next = [...prev, id];
-        if (next.length >= 10) {
-          soundManager.playVictoryFanfare();
-        } else if (id === 'door') {
+      if (!completedIds.includes(id)) {
+        if (id === 'door') {
           soundManager.playDoorOpenChime();
         } else {
           soundManager.playSuccessChime();
         }
-        return next;
-      });
+      }
+      setCompletedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
     },
-    []
+    [completedIds]
   );
 
   const handleRestart = useCallback(() => {
@@ -240,6 +266,7 @@ export default function App() {
     setCompletedIds([]);
     setIsNight(false);
     soundManager.setNight(false);
+    soundManager.playIntroGong();
     engineRef.current?.resetGame();
   }, []);
 
@@ -280,7 +307,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-2">
+          <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={toggleDayNight}
@@ -291,19 +318,39 @@ export default function App() {
               {isNight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
 
-            <button
-              type="button"
-              onClick={toggleMute}
-              aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-200/20 bg-[#16100c]/88 text-amber-300 shadow-lg transition-colors hover:bg-[#261c15] focus-visible:outline-2 focus-visible:outline-amber-400"
-              title={isMuted ? 'Đang tắt tiếng (Bấm để bật)' : 'Đang bật tiếng (Bấm để tắt)'}
-            >
-              {isMuted ? <VolumeX className="h-4 w-4 text-stone-400" /> : <Volume2 className="h-4 w-4" />}
-            </button>
+            <div className="flex h-10 items-center gap-1.5 rounded-xl border border-amber-200/20 bg-[#16100c]/88 px-2 shadow-lg sm:gap-2 sm:px-2.5">
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={isMuted || volume <= 0 ? 'Bật âm thanh' : 'Tắt âm thanh'}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-amber-300 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-amber-400"
+                title={isMuted || volume <= 0 ? 'Đang tắt tiếng (Bấm để bật)' : 'Đang bật tiếng (Bấm để tắt)'}
+              >
+                {isMuted || volume <= 0 ? (
+                  <VolumeX className="h-4 w-4 text-stone-400" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={isMuted ? 0 : volume}
+                onChange={handleVolumeChange}
+                aria-label="Điều chỉnh âm lượng"
+                title={`Âm lượng: ${Math.round((isMuted ? 0 : volume) * 100)}%`}
+                className="h-1.5 w-14 cursor-pointer appearance-none rounded-full bg-stone-700 accent-amber-400 sm:w-20"
+              />
+            </div>
 
             <button
               type="button"
-              onClick={() => setShowGuide(true)}
+              onClick={() => {
+                soundManager.playClickSfx();
+                setShowGuide(true);
+              }}
               aria-label="Hướng dẫn chơi"
               title="Hướng dẫn chơi"
               className="flex h-10 items-center gap-2 rounded-xl border border-amber-200/20 bg-[#16100c]/88 px-3 text-sm font-medium text-stone-100 shadow-lg transition-colors hover:bg-[#261c15] focus-visible:outline-2 focus-visible:outline-amber-400 whitespace-nowrap"
@@ -314,7 +361,10 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setIsPaused(true)}
+              onClick={() => {
+                soundManager.playClickSfx();
+                setIsPaused(true);
+              }}
               aria-label="Tạm dừng trò chơi"
               title="Tạm dừng trò chơi"
               className="flex h-10 items-center gap-2 rounded-xl border border-amber-200/20 bg-[#16100c]/88 px-3 text-sm font-medium text-stone-100 shadow-lg transition-colors hover:bg-[#261c15] focus-visible:outline-2 focus-visible:outline-amber-400 whitespace-nowrap sm:px-3.5"
@@ -334,7 +384,10 @@ export default function App() {
               {zone === 'forest' && doorUnlocked && (
                 <button
                   type="button"
-                  onClick={() => engineRef.current?.stepInsideIfReady()}
+                  onClick={() => {
+                    soundManager.playClickSfx();
+                    engineRef.current?.stepInsideIfReady();
+                  }}
                   className="flex items-center gap-2 rounded-xl border border-amber-300/35 bg-[#1b140f]/92 px-4 py-2.5 text-sm font-medium text-amber-100 shadow-lg transition-colors hover:bg-[#2b2017] whitespace-nowrap"
                 >
                   <DoorOpen className="h-4 w-4 text-amber-300" />

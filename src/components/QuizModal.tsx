@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, HelpCircle, Sparkles, X } from 'lucide-react';
+import { soundManager } from '../engine/audio';
 import { CulturalQuestion, EffectType } from '../types/game';
 
 interface QuizModalProps {
@@ -97,6 +98,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
 
   const handleChoose = (pos: number) => {
     if (isCorrect) return;
+    soundManager.playClickSfx();
     setSelectedPos(pos);
     const origIdx = shuffledOrder[pos];
     if (origIdx === question.correctIndex) {
@@ -104,6 +106,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       setShowWrongHint(false);
       onCorrectAnswer(question.id);
     } else {
+      soundManager.playWrongSfx();
       setShowWrongHint(true);
       setShakeKey((k) => k + 1);
     }
@@ -227,7 +230,10 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               <div className="flex justify-end pt-1">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={() => {
+                    soundManager.playClickSfx();
+                    onClose();
+                  }}
                   className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-semibold text-stone-950 transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-white whitespace-nowrap"
                 >
                   {question.id === 'door'
