@@ -1896,15 +1896,35 @@ export function buildRongWorld(
   disposableMaterials.push(volumetricBeamMat);
 
   const spotSpecs: Array<{ lx: number; lz: number; tx: number; tz: number; baseIntensity: number }> = [
-    { lx: -5.2, lz: -12.1, tx: -5.6, tz: -12.2, baseIntensity: 42 }, // Đàn T'rưng
-    { lx: -3.6, lz: -18.2, tx: -3.8, tz: -18.4, baseIntensity: 44 }, // Cồng Chiêng
-    { lx: 5.2, lz: -12.1, tx: 5.6, tz: -12.2, baseIntensity: 42 },   // Nông Cụ & Gùi
-    { lx: 3.6, lz: -18.2, tx: 3.8, tz: -18.4, baseIntensity: 44 },   // Thổ Cẩm
-    { lx: 0.0, lz: -14.6, tx: 0.0, tz: -14.8, baseIntensity: 36 },   // Bếp Lửa & Cột Cái
+    { lx: -5.2, lz: -12.1, tx: -5.6, tz: -12.2, baseIntensity: 56 }, // Đàn T'rưng
+    { lx: -3.6, lz: -18.2, tx: -3.8, tz: -18.4, baseIntensity: 58 }, // Cồng Chiêng
+    { lx: 5.2, lz: -12.1, tx: 5.6, tz: -12.2, baseIntensity: 56 },   // Nông Cụ & Gùi
+    { lx: 3.6, lz: -18.2, tx: 3.8, tz: -18.4, baseIntensity: 58 },   // Thổ Cẩm
+    { lx: 0.0, lz: -14.6, tx: 0.0, tz: -14.8, baseIntensity: 46 },   // Bếp Lửa & Cột Cái
   ];
   const lampShadeMat = new THREE.MeshStandardMaterial({ color: 0x3b2615, roughness: 0.72, metalness: 0.08, side: THREE.DoubleSide, transparent: false, depthWrite: true });
   const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xffdf99 });
   disposableMaterials.push(lampShadeMat, lampBulbMat);
+
+  // Warm porch bamboo lanterns flanking the front entrance
+  const porchLanternLights: THREE.PointLight[] = [];
+  [-1.95, 1.95].forEach((lx) => {
+    const lGroup = new THREE.Group();
+    lGroup.position.set(lx, FLOOR_Y + 2.45, DOOR_Z + 0.68);
+    const lCord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.45, 5), darkWoodMat);
+    lCord.position.y = 0.22;
+    lGroup.add(lCord);
+    const lBody = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.28, 8), wovenMat);
+    lGroup.add(lBody);
+    const lCore = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), lampBulbMat);
+    lGroup.add(lCore);
+    frontWallGroup.add(lGroup);
+
+    const pLight = new THREE.PointLight(0xffb454, 1.8, 9, 1.5);
+    pLight.position.set(lx, FLOOR_Y + 2.38, DOOR_Z + 0.72);
+    frontWallGroup.add(pLight);
+    porchLanternLights.push(pLight);
+  });
 
   const coneHeight = 4.22;
   const coneGeo = new THREE.CylinderGeometry(0.16, 2.25, coneHeight, 32, 1, true);
@@ -1992,7 +2012,10 @@ export function buildRongWorld(
     },
     setNightMode: (night: boolean) => {
       isNight = night;
-      doorWarmLight.intensity = night ? 3.5 : 0;
+      doorWarmLight.intensity = night ? 4.2 : 0.8;
+      porchLanternLights.forEach((pl) => {
+        pl.intensity = night ? 4.4 : 1.4;
+      });
       if (!night) {
         convState = 'idle_wait';
         convTimer = 0;

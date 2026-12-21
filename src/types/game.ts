@@ -43,6 +43,11 @@ export interface DirectionInput {
   right: boolean;
 }
 
+export interface AnalogInput {
+  x: number;
+  z: number;
+}
+
 export interface NearbyExhibit {
   id: ExhibitId;
   areaName: string;

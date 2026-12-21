@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { DirectionInput, ExhibitId, GameZone, NearbyExhibit, ProjectedBubble } from '../types/game';
+import { AnalogInput, DirectionInput, ExhibitId, GameZone, NearbyExhibit, ProjectedBubble } from '../types/game';
 import { createExplorerCharacter } from './character';
 import { createSevenColorFireworks } from './fireworks';
 import { createTextureLibrary } from './textures';
@@ -54,8 +54,10 @@ export class GameSceneController {
   private hemiLight: THREE.HemisphereLight;
   private keyLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
+  private fillLight: THREE.DirectionalLight;
 
   private input: DirectionInput = { up: false, down: false, left: false, right: false };
+  private analogInput: AnalogInput = { x: 0, z: 0 };
   private playerX = 0;
   private playerZ = 4.2;
   private playerY = 0;
@@ -96,7 +98,7 @@ export class GameSceneController {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.14;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
     );
@@ -121,11 +123,11 @@ export class GameSceneController {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    // 3-Point Warm/Cool Lighting Rig
-    this.hemiLight = new THREE.HemisphereLight(0xd9f2ff, 0x3b4d2b, 0.85);
+    // 3-Point Warm/Cool Lighting Rig + Front Warm Bounce Fill
+    this.hemiLight = new THREE.HemisphereLight(0xe4f5ff, 0x425631, 1.05);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff1d6, 1.85);
+    this.keyLight = new THREE.DirectionalLight(0xfff2d8, 2.25);
     this.keyLight.position.set(16, 26, 18);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.width = 2048;
@@ -141,9 +143,13 @@ export class GameSceneController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xa7d8de, 0.55);
+    this.rimLight = new THREE.DirectionalLight(0xb2e1e6, 0.72);
     this.rimLight.position.set(-14, 12, -24);
     this.scene.add(this.rimLight);
+
+    this.fillLight = new THREE.DirectionalLight(0xffddb0, 0.65);
+    this.fillLight.position.set(-10, 9, 18);
+    this.scene.add(this.fillLight);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.textures = createTextureLibrary(maxAniso);
@@ -190,10 +196,16 @@ export class GameSceneController {
     this.input = { ...this.input, ...next };
   }
 
+  public setAnalogInput(x: number, z: number) {
+    this.analogInput.x = x;
+    this.analogInput.z = z;
+  }
+
   public setPaused(paused: boolean) {
     this.paused = paused;
     if (paused) {
       this.input = { up: false, down: false, left: false, right: false };
+      this.analogInput = { x: 0, z: 0 };
     }
   }
 
@@ -201,6 +213,7 @@ export class GameSceneController {
     this.modalOpen = open;
     if (open) {
       this.input = { up: false, down: false, left: false, right: false };
+      this.analogInput = { x: 0, z: 0 };
     }
   }
 
@@ -212,30 +225,33 @@ export class GameSceneController {
     if (this.zone === 'rong_interior') {
       // Cozy, deep warm-brown wooden interior illuminated dramatically by SpotLights & volumetric cones
       this.forest.group.visible = false;
-      this.hemiLight.color.setHex(0x5a3b20);
-      this.hemiLight.groundColor.setHex(0x22140a);
-      this.hemiLight.intensity = 0.18;
-      this.keyLight.intensity = 0.12;
+      this.hemiLight.color.setHex(0x6b4728);
+      this.hemiLight.groundColor.setHex(0x28180c);
+      this.hemiLight.intensity = 0.24;
+      this.keyLight.intensity = 0.16;
       this.keyLight.castShadow = false;
-      this.rimLight.intensity = 0.08;
+      this.rimLight.intensity = 0.12;
+      this.fillLight.intensity = 0.12;
       (this.scene.background as THREE.Color).setHex(0x120a05);
       (this.scene.fog as THREE.FogExp2).color.setHex(0x120a05);
     } else {
       this.forest.group.visible = true;
-      this.hemiLight.color.setHex(0xd9f2ff);
-      this.hemiLight.groundColor.setHex(0x3b4d2b);
+      this.hemiLight.color.setHex(0xe4f5ff);
+      this.hemiLight.groundColor.setHex(0x425631);
       this.keyLight.castShadow = !this.isSoftwareGl;
       const targetBg = this.isNight ? _nightBg : _dayBg;
       (this.scene.background as THREE.Color).copy(targetBg);
       (this.scene.fog as THREE.FogExp2).color.copy(targetBg);
-      this.hemiLight.intensity = this.isNight ? 0.28 : 0.85;
-      this.keyLight.intensity = this.isNight ? 0.35 : 1.85;
-      this.rimLight.intensity = this.isNight ? 0.2 : 0.55;
+      this.hemiLight.intensity = this.isNight ? 0.36 : 1.05;
+      this.keyLight.intensity = this.isNight ? 0.52 : 2.25;
+      this.rimLight.intensity = this.isNight ? 0.34 : 0.72;
+      this.fillLight.intensity = this.isNight ? 0.24 : 0.65;
     }
   }
 
   public setDayNightMode(isNight: boolean) {
     this.isNight = isNight;
+    this.forest.setNightMode(isNight);
     this.rong.setNightMode(isNight);
     this.syncLighting();
   }
@@ -271,6 +287,7 @@ export class GameSceneController {
     this.completedIds.clear();
     this.doorUnlocked = false;
     this.isNight = false;
+    this.forest.setNightMode(false);
     this.rong.setDoorUnlocked(false);
     this.rong.setInteriorMode(false);
     this.rong.setInteractingExhibit(null);
@@ -364,20 +381,34 @@ export class GameSceneController {
       return { vx: 0, vz: 0 };
     }
 
-    let dx = 0;
-    let dz = 0;
-    if (this.input.left) dx -= 1;
-    if (this.input.right) dx += 1;
-    if (this.input.up) dz -= 1;
-    if (this.input.down) dz += 1;
+    let keyDx = 0;
+    let keyDz = 0;
+    if (this.input.left) keyDx -= 1;
+    if (this.input.right) keyDx += 1;
+    if (this.input.up) keyDz -= 1;
+    if (this.input.down) keyDz += 1;
 
-    if (dx === 0 && dz === 0) {
+    const keyLen = Math.hypot(keyDx, keyDz);
+    if (keyLen > 1) {
+      keyDx /= keyLen;
+      keyDz /= keyLen;
+    }
+
+    let dx = keyDx + this.analogInput.x;
+    let dz = keyDz + this.analogInput.z;
+    const totalLen = Math.hypot(dx, dz);
+
+    if (totalLen < 0.01) {
       return { vx: 0, vz: 0 };
     }
 
-    const len = Math.hypot(dx, dz);
-    const vx = (dx / len) * MOVE_SPEED;
-    const vz = (dz / len) * MOVE_SPEED;
+    if (totalLen > 1) {
+      dx /= totalLen;
+      dz /= totalLen;
+    }
+
+    const vx = dx * MOVE_SPEED;
+    const vz = dz * MOVE_SPEED;
 
     this.playerX += vx * delta;
     this.playerZ += vz * delta;

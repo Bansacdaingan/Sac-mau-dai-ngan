@@ -5,6 +5,7 @@ import { CulturalQuestion, EffectType } from '../types/game';
 interface QuizModalProps {
   question: CulturalQuestion;
   alreadyCompleted: boolean;
+  isFinalStep?: boolean;
   onCorrectAnswer: (questionId: CulturalQuestion['id']) => void;
   onClose: () => void;
 }
@@ -63,6 +64,7 @@ function shuffleOptionIndices(count: number): number[] {
 export const QuizModal: React.FC<QuizModalProps> = ({
   question,
   alreadyCompleted,
+  isFinalStep = false,
   onCorrectAnswer,
   onClose,
 }) => {
@@ -230,6 +232,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 >
                   {question.id === 'door'
                     ? 'Bước vào khám phá Nhà Rông'
+                    : isFinalStep
+                    ? 'Hoàn thành hành trình'
                     : 'Tiếp tục khám phá'}
                 </button>
               </div>

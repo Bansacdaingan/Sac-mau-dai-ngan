@@ -210,19 +210,24 @@ export default function App() {
     };
   }, [activeQuestion, nearbyExhibit, isPaused, showGuide, isCompleted, openNearbyExhibit, handleCloseQuestion]);
 
-  const handleDirectionChange = useCallback(
-    (dir: keyof DirectionInput, pressed: boolean) => {
-      engineRef.current?.setDirectionInput({ [dir]: pressed });
-    },
-    []
-  );
+  const handleAnalogChange = useCallback((x: number, z: number) => {
+    engineRef.current?.setAnalogInput(x, z);
+  }, []);
 
   const handleCorrectAnswer = useCallback(
     (id: ExhibitId) => {
       engineRef.current?.markExhibitCompleted(id);
       setCompletedIds((prev) => {
         if (prev.includes(id)) return prev;
-        return [...prev, id];
+        const next = [...prev, id];
+        if (next.length >= 10) {
+          soundManager.playVictoryFanfare();
+        } else if (id === 'door') {
+          soundManager.playDoorOpenChime();
+        } else {
+          soundManager.playSuccessChime();
+        }
+        return next;
       });
     },
     []
@@ -320,10 +325,10 @@ export default function App() {
           </div>
         </div>
 
-        {/* Bottom Row: 4-Direction Touch D-pad (left) & Contextual Interact Button (right) */}
+        {/* Bottom Row: 360° Joystick (left) & Contextual Interact Button (right) */}
         {!isCompleted && (
           <div className="flex items-end justify-between gap-4">
-            <TouchDpad onDirectionChange={handleDirectionChange} />
+            <TouchDpad onAnalogChange={handleAnalogChange} />
 
             <div className="pointer-events-auto flex flex-col items-end gap-2">
               {zone === 'forest' && doorUnlocked && (
@@ -360,6 +365,7 @@ export default function App() {
         <QuizModal
           question={activeQuestion}
           alreadyCompleted={completedIds.includes(activeQuestion.id)}
+          isFinalStep={completedIds.length >= 10}
           onCorrectAnswer={handleCorrectAnswer}
           onClose={handleCloseQuestion}
         />

@@ -18,6 +18,7 @@ export interface ForestWorld {
   group: THREE.Group;
   colliders: CircleCollider[];
   boxColliders: BoxCollider[];
+  setNightMode: (night: boolean) => void;
   update: (elapsed: number, delta: number) => void;
 }
 
@@ -552,13 +553,49 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   smallRockMesh.computeBoundingSphere();
   group.add(smallRockMesh);
 
-  // --- 8. Thick Grass Carpet ("Thảm cỏ dày" - swaying instanced grass tufts) ---
-  const grassCount = 2100;
-  const bladeGeo = new THREE.ConeGeometry(0.08, 0.55, 3);
-  bladeGeo.translate(0, 0.275, 0);
+  // --- 8. Lush Multi-Blade Grass Carpet & Ferns ("Thảm cỏ dày nhiều hơn") ---
+  function createGrassTuftGeometry(): THREE.BufferGeometry {
+    // 3 angled blades merged into one crisp tuft geometry
+    const bladeSpecs = [
+      { ox: 0, oz: 0, rx: 0.08, rz: 0.04, h: 0.62, w: 0.065 },
+      { ox: -0.055, oz: 0.03, rx: 0.24, rz: 0.28, h: 0.52, w: 0.058 },
+      { ox: 0.055, oz: -0.025, rx: -0.22, rz: -0.26, h: 0.54, w: 0.058 },
+    ];
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const indices: number[] = [];
+    let vertOffset = 0;
+
+    bladeSpecs.forEach((b) => {
+      const g = new THREE.ConeGeometry(b.w, b.h, 3);
+      g.translate(0, b.h * 0.5, 0);
+      g.rotateX(b.rx);
+      g.rotateZ(b.rz);
+      g.translate(b.ox, 0, b.oz);
+      const nonIdx = g.index ? g.toNonIndexed() : g;
+      const pAttr = nonIdx.attributes.position;
+      const nAttr = nonIdx.attributes.normal;
+      for (let i = 0; i < pAttr.count; i++) {
+        positions.push(pAttr.getX(i), pAttr.getY(i), pAttr.getZ(i));
+        normals.push(nAttr.getX(i), nAttr.getY(i), nAttr.getZ(i));
+        indices.push(vertOffset++);
+      }
+      g.dispose();
+      if (nonIdx !== g) nonIdx.dispose();
+    });
+
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    merged.setIndex(indices);
+    return merged;
+  }
+
+  const grassCount = 5200;
+  const bladeGeo = createGrassTuftGeometry();
   const grassMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.85,
+    roughness: 0.84,
   });
 
   grassMat.onBeforeCompile = (shader) => {
@@ -573,23 +610,34 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
         '#include <begin_vertex>',
         `#include <begin_vertex>
          float windWave = sin(uTime * 2.1 + instanceMatrix[3][0] * 0.45 + instanceMatrix[3][2] * 0.35);
-         transformed.x += windWave * position.y * 0.26;
-         transformed.z += cos(uTime * 1.7 + instanceMatrix[3][2] * 0.4) * position.y * 0.14;`
+         transformed.x += windWave * position.y * 0.28;
+         transformed.z += cos(uTime * 1.7 + instanceMatrix[3][2] * 0.4) * position.y * 0.16;`
       );
+  };
+
+  const isInClearingOrRong = (x: number, z: number): boolean => {
+    // Keep entire Nhà Rông & staircase footprint clean
+    if (x > -9.2 && x < 9.2 && z > -24.5 && z < -3.8) return true;
+    // Keep central basalt-earth oval plaza clean, while allowing thick grass right along its rim
+    const dx = x / 8.0;
+    const dz = (z - 2.2) / 9.2;
+    return dx * dx + dz * dz < 1.0;
   };
 
   const grassInst = new THREE.InstancedMesh(bladeGeo, grassMat, grassCount);
   let gIdx = 0;
-  const grassPalette = [0x3d7a32, 0x4f8e3d, 0x2f6428, 0x679e47];
-  for (let i = 0; i < 4000 && gIdx < grassCount; i++) {
-    const gx = (rand() - 0.5) * 48;
-    const gz = -22 + rand() * 38;
-    // Keep packed-earth plaza & entire Nhà Rông footprint completely clear of grass blades
-    if (gx > -9.6 && gx < 9.6 && gz > -24.5 && gz < 9.2) continue;
-    const sc = 0.65 + rand() * 1.1;
-    dummy.position.set(gx, 0, gz);
-    dummy.rotation.set((rand() - 0.5) * 0.22, rand() * Math.PI * 2, (rand() - 0.5) * 0.22);
-    dummy.scale.set(sc, sc * (0.8 + rand() * 0.65), sc);
+  const grassPalette = [0x3d7a32, 0x4f8e3d, 0x2f6428, 0x679e47, 0x579642];
+  for (let i = 0; i < 11000 && gIdx < grassCount; i++) {
+    const gx = (rand() - 0.5) * 60;
+    const gz = -26 + rand() * 46;
+    if (isInClearingOrRong(gx, gz)) continue;
+    // Also keep waterfall pool water center free of grass
+    if (Math.hypot(gx - 13.8, gz + 5.6) < 3.6) continue;
+    const sc = 0.72 + rand() * 1.15;
+    const baseY = gz < -24 ? Math.min(4.2, (-gz - 24) * 0.2) : 0;
+    dummy.position.set(gx, baseY, gz);
+    dummy.rotation.set((rand() - 0.5) * 0.24, rand() * Math.PI * 2, (rand() - 0.5) * 0.24);
+    dummy.scale.set(sc, sc * (0.85 + rand() * 0.75), sc);
     dummy.updateMatrix();
     grassInst.setMatrixAt(gIdx, dummy.matrix);
     tmpColor.setHex(grassPalette[Math.floor(rand() * grassPalette.length)]);
@@ -602,8 +650,41 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   grassInst.computeBoundingSphere();
   group.add(grassInst);
 
+  // Lush woodland fern clusters around tree roots & edges
+  const fernCount = 220;
+  const fernGeo = new THREE.ConeGeometry(0.45, 0.36, 6, 1, true);
+  fernGeo.rotateX(Math.PI);
+  fernGeo.translate(0, 0.22, 0);
+  const fernMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.85,
+    side: THREE.DoubleSide,
+  });
+  const fernInst = new THREE.InstancedMesh(fernGeo, fernMat, fernCount);
+  let fernIdx = 0;
+  for (let i = 0; i < 800 && fernIdx < fernCount; i++) {
+    const fx = (rand() - 0.5) * 52;
+    const fz = -22 + rand() * 40;
+    if (isInClearingOrRong(fx, fz)) continue;
+    if (Math.hypot(fx - 13.8, fz + 5.6) < 4.0) continue;
+    const sc = 0.65 + rand() * 0.95;
+    dummy.position.set(fx, 0, fz);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    dummy.scale.set(sc * 1.2, sc * 0.9, sc * 1.2);
+    dummy.updateMatrix();
+    fernInst.setMatrixAt(fernIdx, dummy.matrix);
+    tmpColor.setHex(grassPalette[Math.floor(rand() * grassPalette.length)]);
+    fernInst.setColorAt(fernIdx, tmpColor);
+    fernIdx++;
+  }
+  fernInst.count = fernIdx;
+  fernInst.instanceMatrix.needsUpdate = true;
+  if (fernInst.instanceColor) fernInst.instanceColor.needsUpdate = true;
+  fernInst.computeBoundingSphere();
+  group.add(fernInst);
+
   // --- 9. Wildforest Flowers of Varied Sizes ("Hoa rừng nhiều kích thước") ---
-  const flowerCount = 240;
+  const flowerCount = 280;
   const flowerGeo = new THREE.DodecahedronGeometry(0.11, 0);
   flowerGeo.scale(1.2, 0.5, 1.2);
   flowerGeo.translate(0, 0.34, 0);
@@ -616,10 +697,10 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
   const flowerColors = [0xf5b731, 0xe85a4f, 0xfff3d6, 0xc97ce8, 0xf28d35];
   let fIdx = 0;
-  for (let i = 0; i < 800 && fIdx < flowerCount; i++) {
-    const fx = (rand() - 0.5) * 34;
-    const fz = -18 + rand() * 30;
-    if (fx > -9.6 && fx < 9.6 && fz > -24.5 && fz < 9) continue;
+  for (let i = 0; i < 1000 && fIdx < flowerCount; i++) {
+    const fx = (rand() - 0.5) * 38;
+    const fz = -18 + rand() * 32;
+    if (isInClearingOrRong(fx, fz)) continue;
     const sc = 0.6 + rand() * 1.15;
     dummy.position.set(fx, 0, fz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
@@ -636,19 +717,117 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   flowerInst.computeBoundingSphere();
   group.add(flowerInst);
 
-  // --- 10. Atmospheric Forest Mist & Golden Sunbeams ("Sương & Ánh sáng") ---
+  // --- 9B. Falling Leaves & Ground Leaf Litter ("Nhiều lá rụng") ---
+  const leafGeo = new THREE.PlaneGeometry(0.22, 0.14, 2, 1);
+  const lPos = leafGeo.attributes.position;
+  for (let i = 0; i < lPos.count; i++) {
+    const lx = lPos.getX(i);
+    // Natural curved diamond leaf silhouette
+    const curve = Math.abs(lx) * 0.45;
+    lPos.setZ(i, curve);
+  }
+  leafGeo.computeVertexNormals();
+
+  const leafMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.72,
+    side: THREE.DoubleSide,
+  });
+  const leafPalette = [0xd8a238, 0xc86a28, 0xa84724, 0x6f9438, 0x915e2a, 0xe5be52];
+
+  // Scattered fallen leaves resting across courtyard rim, tree roots & paths
+  const groundLeafCount = 420;
+  const groundLeafInst = new THREE.InstancedMesh(leafGeo, leafMat, groundLeafCount);
+  let glIdx = 0;
+  for (let i = 0; i < 900 && glIdx < groundLeafCount; i++) {
+    const lx = (rand() - 0.5) * 42;
+    const lz = -16 + rand() * 34;
+    if (lx > -9.2 && lx < 9.2 && lz > -24.5 && lz < -4.2) continue;
+    if (Math.hypot(lx - 13.8, lz + 5.6) < 4.1) continue;
+    const sc = 0.7 + rand() * 0.95;
+    dummy.position.set(lx, 0.04 + rand() * 0.02, lz);
+    dummy.rotation.set(-Math.PI / 2 + (rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.25);
+    dummy.scale.setScalar(sc);
+    dummy.updateMatrix();
+    groundLeafInst.setMatrixAt(glIdx, dummy.matrix);
+    tmpColor.setHex(leafPalette[Math.floor(rand() * leafPalette.length)]);
+    groundLeafInst.setColorAt(glIdx, tmpColor);
+    glIdx++;
+  }
+  groundLeafInst.count = glIdx;
+  groundLeafInst.instanceMatrix.needsUpdate = true;
+  if (groundLeafInst.instanceColor) groundLeafInst.instanceColor.needsUpdate = true;
+  groundLeafInst.computeBoundingSphere();
+  group.add(groundLeafInst);
+
+  // Animated 3D falling leaves drifting gently from tree canopies across clearing & groves
+  const fallingLeafCount = 260;
+  const fallingLeafInst = new THREE.InstancedMesh(leafGeo, leafMat, fallingLeafCount);
+  fallingLeafInst.castShadow = false;
+  interface FallingLeafState {
+    x: number;
+    y: number;
+    z: number;
+    fallSpeed: number;
+    swayAmp: number;
+    swayFreq: number;
+    phase: number;
+    rotX: number;
+    rotY: number;
+    rotZ: number;
+    spinX: number;
+    spinY: number;
+    spinZ: number;
+    scale: number;
+  }
+  const fallingLeaves: FallingLeafState[] = [];
+  for (let i = 0; i < fallingLeafCount; i++) {
+    // Keep falling leaves out of Nhà Rông interior footprint while covering courtyard, clearing & groves
+    let lx = (rand() - 0.5) * 44;
+    let lz = -16 + rand() * 34;
+    if (lx > -9.2 && lx < 9.2 && lz > -24.5 && lz < -5.5) {
+      lx = lx < 0 ? -11 - rand() * 10 : 11 + rand() * 10;
+    }
+    const sc = 0.75 + rand() * 0.85;
+    fallingLeaves.push({
+      x: lx,
+      y: 0.4 + rand() * 11.5,
+      z: lz,
+      fallSpeed: 0.55 + rand() * 0.75,
+      swayAmp: 0.35 + rand() * 0.65,
+      swayFreq: 0.9 + rand() * 1.1,
+      phase: rand() * Math.PI * 2,
+      rotX: rand() * Math.PI * 2,
+      rotY: rand() * Math.PI * 2,
+      rotZ: rand() * Math.PI * 2,
+      spinX: (rand() - 0.5) * 2.4,
+      spinY: (rand() - 0.5) * 2.8,
+      spinZ: (rand() - 0.5) * 2.0,
+      scale: sc,
+    });
+    tmpColor.setHex(leafPalette[Math.floor(rand() * leafPalette.length)]);
+    fallingLeafInst.setColorAt(i, tmpColor);
+  }
+  if (fallingLeafInst.instanceColor) fallingLeafInst.instanceColor.needsUpdate = true;
+  group.add(fallingLeafInst);
+
+  // --- 10. Atmospheric Forest Mist, Golden Sunbeams & Night Fireflies ("Ánh sáng thêm") ---
   const sunbeamMat = new THREE.MeshBasicMaterial({
     color: 0xffe9b0,
     transparent: true,
-    opacity: 0.065,
+    opacity: 0.105,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
   });
   const sunbeamSpots = [
-    { x: -6, y: 7, z: 1, rTop: 0.9, rBot: 3.4, rotZ: -0.25 },
-    { x: 5.5, y: 7.5, z: 3, rTop: 1.0, rBot: 3.8, rotZ: -0.22 },
-    { x: 11.5, y: 7, z: -4, rTop: 1.1, rBot: 3.9, rotZ: -0.2 },
+    { x: -7.5, y: 7.2, z: 2.0, rTop: 0.95, rBot: 3.6, rotZ: -0.25 },
+    { x: -2.0, y: 7.8, z: 4.5, rTop: 1.0, rBot: 3.8, rotZ: -0.21 },
+    { x: 5.5, y: 7.5, z: 3.0, rTop: 1.05, rBot: 3.9, rotZ: -0.22 },
+    { x: 11.5, y: 7.0, z: -4.0, rTop: 1.1, rBot: 4.0, rotZ: -0.20 },
+    { x: -11.5, y: 7.4, z: -3.5, rTop: 1.0, rBot: 3.7, rotZ: -0.26 },
+    { x: 1.2, y: 7.6, z: -1.8, rTop: 0.95, rBot: 3.4, rotZ: -0.19 },
+    { x: 8.5, y: 7.2, z: 7.5, rTop: 0.9, rBot: 3.3, rotZ: -0.23 },
   ];
   const sunbeams: THREE.Mesh[] = [];
   sunbeamSpots.forEach((sb) => {
@@ -661,36 +840,70 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   });
 
   // Floating forest motes / morning mist
-  const moteCount = 120;
+  const moteCount = 150;
   const motePos = new Float32Array(moteCount * 3);
   const motePhases: number[] = [];
   for (let i = 0; i < moteCount; i++) {
-    motePos[i * 3] = (rand() - 0.5) * 34;
+    motePos[i * 3] = (rand() - 0.5) * 36;
     motePos[i * 3 + 1] = 0.5 + rand() * 7.5;
-    motePos[i * 3 + 2] = -16 + rand() * 28;
+    motePos[i * 3 + 2] = -16 + rand() * 30;
     motePhases.push(rand() * Math.PI * 2);
   }
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
-  const motePoints = new THREE.Points(
-    moteGeo,
-    new THREE.PointsMaterial({
-      color: 0xfff2c6,
-      size: 0.14,
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: false,
-    })
-  );
+  const moteMat = new THREE.PointsMaterial({
+    color: 0xfff2c6,
+    size: 0.16,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false,
+  });
+  const motePoints = new THREE.Points(moteGeo, moteMat);
   group.add(motePoints);
+
+  // Nighttime golden fireflies drifting over the grass & stream
+  const fireflyCount = 90;
+  const fireflyPos = new Float32Array(fireflyCount * 3);
+  const fireflyPhases: number[] = [];
+  for (let i = 0; i < fireflyCount; i++) {
+    fireflyPos[i * 3] = (rand() - 0.5) * 36;
+    fireflyPos[i * 3 + 1] = 0.4 + rand() * 3.4;
+    fireflyPos[i * 3 + 2] = -12 + rand() * 26;
+    fireflyPhases.push(rand() * Math.PI * 2);
+  }
+  const fireflyGeo = new THREE.BufferGeometry();
+  fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyPos, 3));
+  const fireflyMat = new THREE.PointsMaterial({
+    color: 0xffe066,
+    size: 0.22,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const fireflyPoints = new THREE.Points(fireflyGeo, fireflyMat);
+  group.add(fireflyPoints);
+
+  let isNightMode = false;
 
   return {
     group,
     colliders,
     boxColliders,
+    setNightMode: (night: boolean) => {
+      isNightMode = night;
+    },
     update: (elapsed: number, delta: number) => {
       grassWindUniform.value = elapsed;
       waterTex.offset.y -= delta * 0.72;
+
+      // Day/Night light beams & firefly crossfade
+      const targetBeamOp = isNightMode ? 0.015 : 0.105;
+      sunbeamMat.opacity = THREE.MathUtils.lerp(sunbeamMat.opacity, targetBeamOp, Math.min(1, delta * 3));
+      const targetMoteOp = isNightMode ? 0.25 : 0.65;
+      moteMat.opacity = THREE.MathUtils.lerp(moteMat.opacity, targetMoteOp, Math.min(1, delta * 3));
+      const targetFireflyOp = isNightMode ? 0.78 + Math.sin(elapsed * 3.2) * 0.16 : 0;
+      fireflyMat.opacity = THREE.MathUtils.lerp(fireflyMat.opacity, targetFireflyOp, Math.min(1, delta * 3));
 
       // Canopy sway
       for (let i = 0; i < animatedCanopies.length; i++) {
@@ -698,6 +911,27 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
         c.mesh.rotation.z = Math.sin(elapsed * 1.15 + c.phase) * c.amp;
         c.mesh.rotation.x = Math.cos(elapsed * 0.9 + c.phase) * c.amp * 0.6;
       }
+
+      // Falling leaves drift & tumble
+      for (let i = 0; i < fallingLeafCount; i++) {
+        const lf = fallingLeaves[i];
+        lf.y -= lf.fallSpeed * delta;
+        if (lf.y <= 0.05) {
+          lf.y = 8.5 + (i % 7) * 0.65;
+        }
+        const swayX = Math.sin(elapsed * lf.swayFreq + lf.phase) * lf.swayAmp;
+        const swayZ = Math.cos(elapsed * lf.swayFreq * 0.8 + lf.phase) * lf.swayAmp * 0.7;
+        lf.rotX += lf.spinX * delta;
+        lf.rotY += lf.spinY * delta;
+        lf.rotZ += lf.spinZ * delta;
+
+        dummy.position.set(lf.x + swayX, lf.y, lf.z + swayZ);
+        dummy.rotation.set(lf.rotX, lf.rotY, lf.rotZ);
+        dummy.scale.setScalar(lf.scale);
+        dummy.updateMatrix();
+        fallingLeafInst.setMatrixAt(i, dummy.matrix);
+      }
+      fallingLeafInst.instanceMatrix.needsUpdate = true;
 
       // Waterfall mist rise
       const mPos = mistGeo.attributes.position as THREE.BufferAttribute;
@@ -718,6 +952,19 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
         pAttr.setX(i, pAttr.getX(i) + Math.cos(elapsed * 0.5 + ph) * delta * 0.14);
       }
       pAttr.needsUpdate = true;
+
+      // Fireflies drift gently
+      if (fireflyMat.opacity > 0.02) {
+        const fAttr = fireflyGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < fireflyCount; i++) {
+          const ph = fireflyPhases[i];
+          const fy = fAttr.getY(i) + Math.sin(elapsed * 1.4 + ph) * delta * 0.28;
+          const fx = fAttr.getX(i) + Math.cos(elapsed * 1.1 + ph) * delta * 0.24;
+          fAttr.setY(i, THREE.MathUtils.clamp(fy, 0.3, 4.2));
+          fAttr.setX(i, fx);
+        }
+        fAttr.needsUpdate = true;
+      }
     },
   };
 }

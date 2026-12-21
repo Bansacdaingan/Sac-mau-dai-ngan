@@ -65,10 +65,10 @@ export const GuideModal: React.FC<GuideModalProps> = ({ onClose }) => {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 font-semibold text-amber-200">
               <Smartphone className="h-4 w-4 shrink-0 text-amber-300" />
-              <span>Điều khiển cảm ứng</span>
+              <span>Điều khiển cảm ứng &amp; chuột</span>
             </div>
             <p>
-              Dùng cụm phím <strong className="text-amber-100">D-pad 4 hướng</strong> ở góc dưới bên trái để di chuyển và bấm nút <strong className="text-amber-100">Tương tác / Bước vào Nhà Rông</strong> ở góc dưới bên phải.
+              Kéo nhẹ <strong className="text-amber-100">cần điều khiển</strong> ở góc dưới bên trái theo mọi hướng để di chuyển tự do và bấm nút <strong className="text-amber-100">Tương tác / Bước vào Nhà Rông</strong> ở góc dưới bên phải.
             </p>
           </div>
 

@@ -29,8 +29,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
         <div className="mt-4 space-y-2 rounded-xl border border-white/10 bg-black/25 p-4 text-sm text-stone-300">
           <p className="font-medium text-amber-200">Hướng dẫn điều khiển</p>
-          <p>Máy tính: Phím W, A, S, D hoặc các phím mũi tên để đi 4 hướng; phím E để tương tác.</p>
-          <p>Điện thoại / Máy tính bảng: Dùng cụm phím D-pad ở góc dưới bên trái và nút Tương tác bên phải.</p>
+          <p>Máy tính: Phím W, A, S, D hoặc các phím mũi tên để di chuyển; phím E hoặc Space để tương tác.</p>
+          <p>Cảm ứng / Chuột: Kéo cần điều khiển ở góc dưới bên trái để đi mọi hướng và bấm nút Tương tác bên phải.</p>
         </div>
 
         <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
