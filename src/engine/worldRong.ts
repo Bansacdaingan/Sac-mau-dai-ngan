@@ -1612,12 +1612,12 @@ export function buildRongWorld(
   });
 
   // =========================================================================
-  // EXHIBIT 7 & 8: KHU VỰC THỔ CẨM (Real Documentary Brocade Photo Textures)
+  // EXHIBIT 7 & 8: KHU VỰC THỔ CẨM (Museum-Grade 3D Displays + Real Documentary Photos)
   // =========================================================================
   const xoDangMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.brocadeXoDang,
-    roughness: 0.96,
+    roughness: 0.95,
     metalness: 0.0,
     envMapIntensity: 0.1,
     side: THREE.DoubleSide,
@@ -1627,73 +1627,261 @@ export function buildRongWorld(
   const jraiMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.brocadeGiaRai,
-    roughness: 0.96,
+    roughness: 0.95,
     metalness: 0.0,
     envMapIntensity: 0.1,
     side: THREE.DoubleSide,
     transparent: false,
     depthWrite: true,
   });
-  disposableMaterials.push(xoDangMat, jraiMat);
+  const cottonCordMat = new THREE.MeshStandardMaterial({
+    color: 0xe6dac2,
+    roughness: 0.92,
+    metalness: 0.0,
+    transparent: false,
+    depthWrite: true,
+  });
+  const indigoClothMat = new THREE.MeshStandardMaterial({
+    color: 0x161b26,
+    roughness: 0.94,
+    metalness: 0.0,
+    transparent: false,
+    depthWrite: true,
+  });
+  const yarnRedMat = new THREE.MeshStandardMaterial({
+    color: 0x9b2226,
+    roughness: 0.92,
+    transparent: false,
+    depthWrite: true,
+  });
+  const yarnGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xc98b2c,
+    roughness: 0.92,
+    transparent: false,
+    depthWrite: true,
+  });
+  disposableMaterials.push(
+    xoDangMat,
+    jraiMat,
+    cottonCordMat,
+    indigoClothMat,
+    yarnRedMat,
+    yarnGoldMat
+  );
 
+  // Helper: create naturally draped tapestry PlaneGeometry (unit 1x1 so scale sets exact aspect)
+  function createDrapedClothGeo(): THREE.PlaneGeometry {
+    const geo = new THREE.PlaneGeometry(1, 1, 10, 14);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      // Pin top seam flat (y = +0.5 -> 0), gentle gravity belly & soft vertical pleats
+      const hangFactor = 1 - (py + 0.5);
+      const belly = Math.sin(hangFactor * Math.PI) * 0.022;
+      const pleat = Math.sin(px * Math.PI * 3.0) * 0.012 * hangFactor;
+      pos.setZ(i, belly + pleat);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // Helper: add delicate cotton fringe tassels along a bottom bar
+  function addFringeTassels(parent: THREE.Group, width: number, y: number, z: number, count = 16) {
+    const fringeGroup = new THREE.Group();
+    fringeGroup.position.set(0, y, z);
+    const strandGeo = new THREE.CylinderGeometry(0.005, 0.003, 0.095, 5);
+    for (let i = 0; i < count; i++) {
+      const t = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const strand = new THREE.Mesh(strandGeo, cottonCordMat);
+      strand.position.set(t * width * 0.92, -0.048, 0);
+      fringeGroup.add(strand);
+    }
+    parent.add(fringeGroup);
+    return fringeGroup;
+  }
+
+  // -------------------------------------------------------------------------
+  // EXHIBIT 7: THỔ CẨM & KHUNG DỆT XƠ ĐĂNG
+  // -------------------------------------------------------------------------
   const brocade1Group = new THREE.Group();
   brocade1Group.position.set(5.2, FLOOR_Y, -17.4);
   brocade1Group.rotation.y = -0.65;
 
-  [-1.25, 1.25].forEach((bx) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 2.35, 8), darkWoodMat);
-    post.position.set(bx, 1.18, 0);
+  // Low timber exhibition plinth with dark-wood molding
+  const plinth1Rim = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.06, 1.66), darkWoodMat);
+  plinth1Rim.position.set(0, 0.03, 0.08);
+  plinth1Rim.receiveShadow = true;
+  brocade1Group.add(plinth1Rim);
+
+  const plinth1Deck = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.08, 1.54), warmWoodMat);
+  plinth1Deck.position.set(0, 0.09, 0.08);
+  plinth1Deck.receiveShadow = true;
+  plinth1Deck.castShadow = true;
+  brocade1Group.add(plinth1Deck);
+
+  // Left: Carved Upright Display Frame for Xơ Đăng Tapestry
+  const banner1CenterX = -0.64;
+  const banner1Z = -0.06;
+  [-1.26, -0.02].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.072, 2.34, 8), darkWoodMat);
+    post.position.set(px, 0.12 + 1.17, banner1Z);
     post.castShadow = true;
     brocade1Group.add(post);
+
+    const baseCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.095, 0.12, 8), darkWoodMat);
+    baseCollar.position.set(px, 0.18, banner1Z);
+    brocade1Group.add(baseCollar);
   });
-  const frameTop = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.8, 8), bambooMat);
-  frameTop.rotation.z = Math.PI / 2;
-  frameTop.position.set(0, 2.24, 0);
-  brocade1Group.add(frameTop);
 
-  // Unit square plane scaled dynamically when tho_cam_xodang.jpg loads so aspect ratio is never distorted
-  const xoDangBannerGeo = new THREE.PlaneGeometry(1, 1, 6, 10);
-  const bPos = xoDangBannerGeo.attributes.position;
-  for (let i = 0; i < bPos.count; i++) {
-    const y = bPos.getY(i);
-    bPos.setZ(i, Math.sin((y + 0.5) * Math.PI) * 0.025);
-  }
-  xoDangBannerGeo.computeVertexNormals();
-  const xoDangBanner = new THREE.Mesh(xoDangBannerGeo, xoDangMat);
-  xoDangBanner.scale.set(1.12, 1.48, 1);
-  xoDangBanner.position.set(-0.52, 1.38, 0.04);
+  const frame1TopBar = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 1.48, 10), bambooMat);
+  frame1TopBar.rotation.z = Math.PI / 2;
+  frame1TopBar.position.set(banner1CenterX, 2.36, banner1Z);
+  frame1TopBar.castShadow = true;
+  brocade1Group.add(frame1TopBar);
+
+  [-1.26, -0.02].forEach((px) => {
+    const lashing = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.015, 6, 12), rattanMat);
+    lashing.rotation.y = Math.PI / 4;
+    lashing.position.set(px, 2.36, banner1Z);
+    brocade1Group.add(lashing);
+  });
+
+  const banner1Anchor = new THREE.Group();
+  banner1Anchor.position.set(banner1CenterX, 0, banner1Z + 0.02);
+  brocade1Group.add(banner1Anchor);
+
+  const xoDangBanner = new THREE.Mesh(createDrapedClothGeo(), xoDangMat);
+  xoDangBanner.scale.set(1.04, 1.17, 1);
+  xoDangBanner.position.set(0, 2.26 - 1.17 * 0.5, 0);
   xoDangBanner.castShadow = true;
-  brocade1Group.add(xoDangBanner);
+  banner1Anchor.add(xoDangBanner);
 
-  const loomBase = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.12, 0.72), darkWoodMat);
-  loomBase.position.set(0.62, 0.06, 0.25);
-  brocade1Group.add(loomBase);
+  // Woven loops connecting top edge flush to bamboo bar (zero floating gap)
+  [-0.36, 0, 0.36].forEach((lx) => {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 6, 12), cottonCordMat);
+    loop.rotation.y = Math.PI / 2;
+    loop.position.set(lx, 2.31, -0.01);
+    banner1Anchor.add(loop);
+  });
+
+  const banner1BottomDowel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.024, 0.024, 1.12, 8),
+    darkWoodMat
+  );
+  banner1BottomDowel.rotation.z = Math.PI / 2;
+  banner1BottomDowel.position.set(0, 2.26 - 1.17, 0.01);
+  banner1Anchor.add(banner1BottomDowel);
+  const banner1Fringe = addFringeTassels(banner1Anchor, 1.0, 2.26 - 1.17 - 0.01, 0.01, 16);
+
+  // Right: Authentic Slanted Backstrap Loom (Khung dệt Tây Nguyên)
+  const loomCenterX = 0.72;
+  const loomBackZ = -0.34;
+  const loomFrontZ = 0.52;
+  const loomBeamTopY = 1.38;
+  const loomBeamFrontY = 0.24;
+
+  // Back upright supports + upper warp beam
+  [-0.42, 0.42].forEach((ox) => {
+    const backPost = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 1.32, 8), darkWoodMat);
+    backPost.position.set(loomCenterX + ox, 0.12 + 0.66, loomBackZ);
+    backPost.castShadow = true;
+    brocade1Group.add(backPost);
+
+    const railCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(loomCenterX + ox, loomBeamFrontY, loomFrontZ),
+      new THREE.Vector3(loomCenterX + ox, loomBeamTopY, loomBackZ),
+    ]);
+    const sideRail = new THREE.Mesh(new THREE.TubeGeometry(railCurve, 6, 0.032, 7, false), darkWoodMat);
+    sideRail.castShadow = true;
+    brocade1Group.add(sideRail);
+  });
+
+  const warpBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.96, 8), warmWoodMat);
+  warpBeam.rotation.z = Math.PI / 2;
+  warpBeam.position.set(loomCenterX, loomBeamTopY, loomBackZ);
+  warpBeam.castShadow = true;
+  brocade1Group.add(warpBeam);
+
+  const footBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.96, 8), darkWoodMat);
+  footBeam.rotation.z = Math.PI / 2;
+  footBeam.position.set(loomCenterX, loomBeamFrontY, loomFrontZ);
+  footBeam.castShadow = true;
+  brocade1Group.add(footBeam);
+
+  // Slanted plane aligned precisely with the rails
+  const loomSpanY = loomBeamTopY - loomBeamFrontY;
+  const loomSpanZ = loomFrontZ - loomBackZ;
+  const loomLength = Math.hypot(loomSpanY, loomSpanZ);
+  const loomTiltX = -Math.atan2(loomSpanZ, loomSpanY);
+
+  const loomPlaneGroup = new THREE.Group();
+  loomPlaneGroup.position.set(
+    loomCenterX,
+    (loomBeamFrontY + loomBeamTopY) * 0.5,
+    (loomFrontZ + loomBackZ) * 0.5
+  );
+  loomPlaneGroup.rotation.x = loomTiltX;
+  brocade1Group.add(loomPlaneGroup);
+
+  // Cream cotton warp threads spanning top section toward the warp beam
+  const warpThreadGeo = new THREE.CylinderGeometry(0.004, 0.004, loomLength * 0.92, 4);
+  for (let i = 0; i < 15; i++) {
+    const t = i / 14 - 0.5;
+    const thread = new THREE.Mesh(warpThreadGeo, cottonCordMat);
+    thread.position.set(t * 0.64, 0, -0.008);
+    loomPlaneGroup.add(thread);
+  }
+
+  // Woven cloth spanning lower portion of the slanted loom (exact natural aspect ratio)
   const loomCloth = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), xoDangMat);
-  loomCloth.scale.set(0.76, 1.02, 1);
-  loomCloth.rotation.x = -0.78;
-  loomCloth.position.set(0.62, 0.56, 0.15);
-  brocade1Group.add(loomCloth);
-  const shuttle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.86, 6), warmWoodMat);
-  shuttle.rotation.z = Math.PI / 2;
-  shuttle.position.set(0.62, 0.62, 0.2);
-  brocade1Group.add(shuttle);
+  loomCloth.scale.set(0.68, 0.765, 1);
+  loomCloth.position.set(0, -loomLength * 0.5 + 0.765 * 0.5 + 0.06, 0.004);
+  loomCloth.castShadow = true;
+  loomPlaneGroup.add(loomCloth);
+
+  // Bamboo heddle rod & wooden batten resting right across the active weaving edge
+  const heddleRod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.88, 8), bambooMat);
+  heddleRod.rotation.z = Math.PI / 2;
+  heddleRod.position.set(0, 0.24, 0.024);
+  loomPlaneGroup.add(heddleRod);
+
+  const shuttle = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.032, 0.048), warmWoodMat);
+  shuttle.position.set(0.04, 0.14, 0.03);
+  shuttle.rotation.z = 0.06;
+  loomPlaneGroup.add(shuttle);
+
+  // Natural dyed yarn spools resting neatly beside the loom
+  [
+    { x: 1.24, z: 0.36, mat: yarnRedMat },
+    { x: 1.29, z: 0.16, mat: yarnGoldMat },
+  ].forEach((sp) => {
+    const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.072, 0.18, 10), sp.mat);
+    spool.position.set(sp.x, 0.13 + 0.09, sp.z);
+    spool.castShadow = true;
+    brocade1Group.add(spool);
+  });
 
   textures.onBrocadeAspect('xodang', (aspect) => {
-    const maxW = 1.18;
-    const maxH = 1.56;
+    const maxW = 1.04;
+    const maxH = 1.38;
     const w = aspect >= maxW / maxH ? maxW : maxH * aspect;
     const h = w / aspect;
     xoDangBanner.scale.set(w, h, 1);
-    xoDangBanner.position.y = 2.18 - h * 0.5;
+    xoDangBanner.position.y = 2.26 - h * 0.5;
+    banner1BottomDowel.scale.set(1, (w + 0.08) / 1.12, 1);
+    banner1BottomDowel.position.y = 2.26 - h;
+    banner1Fringe.position.y = 2.26 - h - 0.01;
 
-    const loomW = aspect >= 0.78 ? 0.78 : 1.04 * aspect;
+    const loomW = Math.min(0.70, loomLength * 0.64 * aspect);
     const loomH = loomW / aspect;
     loomCloth.scale.set(loomW, loomH, 1);
+    loomCloth.position.y = -loomLength * 0.5 + loomH * 0.5 + 0.06;
   });
 
-  addPlaque(brocade1Group, 'Thổ Cẩm & Khung Dệt Xơ Đăng', 'Sợi bông tự nhiên, nhuộm màu từ rừng', 0, 0, 0.86, 0);
+  addPlaque(brocade1Group, 'Thổ Cẩm & Khung Dệt Xơ Đăng', 'Sợi bông tự nhiên, nhuộm màu từ rừng', 0, 0.04, 1.02, 0);
   group.add(brocade1Group);
-  interiorCircleColliders.push({ x: 5.2, z: -17.4, radius: 1.45 });
+  interiorCircleColliders.push({ x: 5.2, z: -17.4, radius: 1.6 });
 
   exhibits.push({
     id: 'brocade_1',
@@ -1703,71 +1891,189 @@ export function buildRongWorld(
     x: 5.2,
     z: -17.4,
     y: FLOOR_Y,
-    radius: 2.4,
+    radius: 2.5,
     group: brocade1Group,
     glowRing: createGlowRing(5.2, FLOOR_Y, -17.4, 0xe85a4f),
     extraEffect: (elapsed, isNear, isInteracting) => {
-      xoDangMat.emissive.setHex(0xd9383a);
+      xoDangMat.emissive.setHex(0xfff1dc);
       xoDangMat.emissiveIntensity = isInteracting
-        ? 0.16 + Math.sin(elapsed * 4) * 0.08
+        ? 0.055 + Math.sin(elapsed * 3.5) * 0.025
         : isNear
-        ? 0.06
+        ? 0.025
         : 0;
     },
   });
 
+  // -------------------------------------------------------------------------
+  // EXHIBIT 8: TRANG PHỤC & TẤM CHOÀNG JRAI
+  // -------------------------------------------------------------------------
   const brocade2Group = new THREE.Group();
   brocade2Group.position.set(2.2, FLOOR_Y, -19.8);
   brocade2Group.rotation.y = -0.22;
 
-  [-1.15, 1.15].forEach((bx) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 2.25, 8), darkWoodMat);
-    post.position.set(bx, 1.12, 0);
+  const plinth2Rim = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.06, 1.54), darkWoodMat);
+  plinth2Rim.position.set(0, 0.03, 0.06);
+  plinth2Rim.receiveShadow = true;
+  brocade2Group.add(plinth2Rim);
+
+  const plinth2Deck = new THREE.Mesh(new THREE.BoxGeometry(2.70, 0.08, 1.42), warmWoodMat);
+  plinth2Deck.position.set(0, 0.09, 0.06);
+  plinth2Deck.receiveShadow = true;
+  plinth2Deck.castShadow = true;
+  brocade2Group.add(plinth2Deck);
+
+  // Left: Carved Shawl Hanging Rack for Jrai Blanket/Shawl
+  const shawlCenterX = -0.58;
+  const shawlZ = -0.04;
+  [-1.14, -0.02].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.068, 2.28, 8), darkWoodMat);
+    post.position.set(px, 0.12 + 1.14, shawlZ);
     post.castShadow = true;
     brocade2Group.add(post);
+
+    // Subtle carved finial tip
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.16, 8), darkWoodMat);
+    finial.position.set(px, 2.46, shawlZ);
+    brocade2Group.add(finial);
   });
-  const rail2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), bambooMat);
+
+  const rail2 = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 1.38, 10), bambooMat);
   rail2.rotation.z = Math.PI / 2;
-  rail2.position.set(0, 2.12, 0);
+  rail2.position.set(shawlCenterX, 2.26, shawlZ);
+  rail2.castShadow = true;
   brocade2Group.add(rail2);
 
-  const shawlMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 6, 10), jraiMat);
-  shawlMesh.scale.set(1.02, 1.44, 1);
-  shawlMesh.position.set(-0.46, 1.35, 0.04);
+  [-1.14, -0.02].forEach((px) => {
+    const lashing = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.014, 6, 12), rattanMat);
+    lashing.rotation.y = Math.PI / 4;
+    lashing.position.set(px, 2.26, shawlZ);
+    brocade2Group.add(lashing);
+  });
+
+  const shawlAnchor = new THREE.Group();
+  shawlAnchor.position.set(shawlCenterX, 0, shawlZ + 0.02);
+  brocade2Group.add(shawlAnchor);
+
+  const shawlMesh = new THREE.Mesh(createDrapedClothGeo(), jraiMat);
+  shawlMesh.scale.set(0.96, 1.28, 1);
+  shawlMesh.position.set(0, 2.16 - 1.28 * 0.5, 0);
   shawlMesh.castShadow = true;
-  brocade2Group.add(shawlMesh);
+  shawlAnchor.add(shawlMesh);
 
-  const standPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.48, 8), darkWoodMat);
-  standPost.position.set(0.55, 0.74, 0.12);
-  brocade2Group.add(standPost);
-  const shoulderBar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 8), darkWoodMat);
-  shoulderBar.rotation.z = Math.PI / 2;
-  shoulderBar.position.set(0.55, 1.42, 0.12);
-  brocade2Group.add(shoulderBar);
+  [-0.32, 0, 0.32].forEach((lx) => {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.011, 6, 12), cottonCordMat);
+    loop.rotation.y = Math.PI / 2;
+    loop.position.set(lx, 2.21, -0.01);
+    shawlAnchor.add(loop);
+  });
 
-  const tunicPanel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), jraiMat);
-  tunicPanel.scale.set(0.68, 0.92, 1);
-  tunicPanel.position.set(0.55, 0.96, 0.14);
-  tunicPanel.castShadow = true;
-  brocade2Group.add(tunicPanel);
+  const shawlBottomDowel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.023, 0.023, 1.04, 8),
+    darkWoodMat
+  );
+  shawlBottomDowel.rotation.z = Math.PI / 2;
+  shawlBottomDowel.position.set(0, 2.16 - 1.28, 0.01);
+  shawlAnchor.add(shawlBottomDowel);
+  const shawlFringe = addFringeTassels(shawlAnchor, 0.92, 2.16 - 1.28 - 0.01, 0.01, 15);
+
+  // Right: Sculpted Wooden Mannequin Stand Displaying Traditional Jrai Outfit
+  const mannequinX = 0.64;
+  const mannequinZ = 0.12;
+  const mannequinGroup = new THREE.Group();
+  mannequinGroup.position.set(mannequinX, 0.13, mannequinZ);
+  brocade2Group.add(mannequinGroup);
+
+  const standFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.08, 12), darkWoodMat);
+  standFoot.position.y = 0.04;
+  mannequinGroup.add(standFoot);
+
+  const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 1.62, 8), darkWoodMat);
+  standPole.position.y = 0.85;
+  standPole.castShadow = true;
+  mannequinGroup.add(standPole);
+
+  const standNeck = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), warmWoodMat);
+  standNeck.position.y = 1.68;
+  mannequinGroup.add(standNeck);
+
+  // Curved shoulder yoke for realistic 3D garment volume
+  const shoulderYoke = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.66, 8), darkWoodMat);
+  shoulderYoke.rotation.z = Math.PI / 2;
+  shoulderYoke.position.y = 1.56;
+  shoulderYoke.castShadow = true;
+  mannequinGroup.add(shoulderYoke);
+
+  // Inner dark indigo cloth torso form (prevents flat paper-thin silhouette from side angles)
+  const torsoCore = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.64, 0.20), indigoClothMat);
+  torsoCore.position.y = 1.24;
+  torsoCore.castShadow = true;
+  mannequinGroup.add(torsoCore);
+
+  // Draped front & back Jrai brocade vest panels
+  const tunicFront = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), jraiMat);
+  tunicFront.scale.set(0.50, 0.67, 1);
+  tunicFront.position.set(0, 1.24, 0.106);
+  tunicFront.castShadow = true;
+  mannequinGroup.add(tunicFront);
+
+  const tunicBack = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), jraiMat);
+  tunicBack.scale.set(0.50, 0.67, 1);
+  tunicBack.rotation.y = Math.PI;
+  tunicBack.position.set(0, 1.24, -0.106);
+  tunicBack.castShadow = true;
+  mannequinGroup.add(tunicBack);
+
+  // Crimson woven waist sash + traditional wrapped indigo skirt with Jrai brocade hem
+  const waistSash = new THREE.Mesh(new THREE.CylinderGeometry(0.242, 0.242, 0.085, 16), yarnRedMat);
+  waistSash.scale.set(1.06, 1, 0.62);
+  waistSash.position.y = 0.90;
+  mannequinGroup.add(waistSash);
+
+  const wrappedSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.285, 0.66, 16), indigoClothMat);
+  wrappedSkirt.scale.set(1.04, 1, 0.66);
+  wrappedSkirt.position.y = 0.56;
+  wrappedSkirt.castShadow = true;
+  mannequinGroup.add(wrappedSkirt);
+
+  const skirtRedBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.273, 0.284, 0.11, 16, 1, true),
+    yarnRedMat
+  );
+  skirtRedBand.scale.set(1.045, 1, 0.665);
+  skirtRedBand.position.y = 0.34;
+  mannequinGroup.add(skirtRedBand);
+
+  const skirtGoldTrim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.268, 0.272, 0.032, 16, 1, true),
+    yarnGoldMat
+  );
+  skirtGoldTrim.scale.set(1.045, 1, 0.665);
+  skirtGoldTrim.position.y = 0.415;
+  mannequinGroup.add(skirtGoldTrim);
 
   textures.onBrocadeAspect('jrai', (aspect) => {
-    const maxW = 1.08;
-    const maxH = 1.52;
+    const maxW = 0.96;
+    const maxH = 1.42;
     const w = aspect >= maxW / maxH ? maxW : maxH * aspect;
     const h = w / aspect;
     shawlMesh.scale.set(w, h, 1);
-    shawlMesh.position.y = 2.08 - h * 0.5;
+    shawlMesh.position.y = 2.16 - h * 0.5;
+    shawlBottomDowel.scale.set(1, (w + 0.08) / 1.04, 1);
+    shawlBottomDowel.position.y = 2.16 - h;
+    shawlFringe.position.y = 2.16 - h - 0.01;
 
-    const tunicW = aspect >= 0.72 / 0.96 ? 0.72 : 0.96 * aspect;
+    const tunicW = aspect >= 0.50 / 0.68 ? 0.50 : 0.68 * aspect;
     const tunicH = tunicW / aspect;
-    tunicPanel.scale.set(tunicW, tunicH, 1);
-    tunicPanel.position.y = 1.4 - tunicH * 0.5;
+    tunicFront.scale.set(tunicW, tunicH, 1);
+    tunicBack.scale.set(tunicW, tunicH, 1);
+    const cy = 1.56 - tunicH * 0.5;
+    tunicFront.position.y = cy;
+    tunicBack.position.y = cy;
   });
 
-  addPlaque(brocade2Group, 'Trang Phục & Tấm Choàng Jrai', 'Hoa văn dệt tay truyền thống Jrai', 0, 0, 0.8, 0);
+  addPlaque(brocade2Group, 'Trang Phục & Tấm Choàng Jrai', 'Hoa văn dệt tay truyền thống Jrai', 0, 0.04, 0.94, 0);
   group.add(brocade2Group);
-  interiorCircleColliders.push({ x: 2.2, z: -19.8, radius: 1.35 });
+  interiorCircleColliders.push({ x: 2.2, z: -19.8, radius: 1.5 });
 
   exhibits.push({
     id: 'brocade_2',
@@ -1777,15 +2083,15 @@ export function buildRongWorld(
     x: 2.2,
     z: -19.8,
     y: FLOOR_Y,
-    radius: 2.35,
+    radius: 2.45,
     group: brocade2Group,
     glowRing: createGlowRing(2.2, FLOOR_Y, -19.8, 0xe89b3c),
     extraEffect: (elapsed, isNear, isInteracting) => {
-      jraiMat.emissive.setHex(0xd88c28);
+      jraiMat.emissive.setHex(0xfff1dc);
       jraiMat.emissiveIntensity = isInteracting
-        ? 0.16 + Math.sin(elapsed * 4) * 0.08
+        ? 0.055 + Math.sin(elapsed * 3.5) * 0.025
         : isNear
-        ? 0.06
+        ? 0.025
         : 0;
     },
   });
