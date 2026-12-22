@@ -159,7 +159,7 @@ export const CULTURAL_QUESTIONS: CulturalQuestion[] = [
     order: 8,
     zone: 'rong_interior',
     areaName: 'Khu vực Thổ Cẩm',
-    artifactTitle: 'Thổ Cẩm & Khung Dệt Ba Na',
+    artifactTitle: 'Thổ Cẩm & Khung Dệt Xơ Đăng',
     subtitle: 'Chất liệu bông và màu nhuộm từ thiên nhiên',
     effectType: 'brocade',
     prompt:
@@ -181,7 +181,7 @@ export const CULTURAL_QUESTIONS: CulturalQuestion[] = [
     order: 9,
     zone: 'rong_interior',
     areaName: 'Khu vực Thổ Cẩm',
-    artifactTitle: 'Trang Phục & Tấm Choàng Gia Rai',
+    artifactTitle: 'Trang Phục & Tấm Choàng Jrai',
     subtitle: 'Ngôn ngữ hoa văn riêng của từng dân tộc',
     effectType: 'brocade',
     prompt:

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { AnalogInput, DirectionInput, ExhibitId, GameZone, NearbyExhibit, ProjectedBubble } from '../types/game';
+import { AnalogInput, CameraViewMode, DirectionInput, ExhibitId, GameZone, NearbyExhibit, ProjectedBubble } from '../types/game';
 import { createExplorerCharacter } from './character';
 import { createSevenColorFireworks } from './fireworks';
 import { createTextureLibrary } from './textures';
@@ -21,18 +21,20 @@ export interface SceneSnapshot {
 
 export interface GameSceneCallbacks {
   onSnapshotChange: (snapshot: SceneSnapshot) => void;
+  onZoneChange?: (zone: GameZone) => void;
   onNpcBubblesUpdate?: (bubbles: ProjectedBubble[]) => void;
   onWebglLost?: (lost: boolean) => void;
 }
 
 const PLAYER_RADIUS = 0.42;
+const CAMERA_RADIUS = 0.45;
 const MOVE_SPEED = 5.4;
 
 const _camTargetPos = new THREE.Vector3();
 const _camTargetLook = new THREE.Vector3();
 const _camCurrentLook = new THREE.Vector3(0, 1.8, -5);
 const _bubbleProjVec = new THREE.Vector3();
-const _dayBg = new THREE.Color(0x88b398);
+const _dayBg = new THREE.Color(0x9fb39f);
 const _nightBg = new THREE.Color(0x12192b);
 
 export class GameSceneController {
@@ -62,6 +64,7 @@ export class GameSceneController {
   private playerZ = 4.2;
   private playerY = 0;
   private zone: GameZone = 'forest';
+  private cameraMode: CameraViewMode = 'tps';
   private isNight = false;
   private doorUnlocked = false;
   private completedIds = new Set<ExhibitId>();
@@ -98,7 +101,7 @@ export class GameSceneController {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.14;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
     );
@@ -112,7 +115,7 @@ export class GameSceneController {
 
     this.scene = new THREE.Scene();
     this.scene.background = _dayBg.clone();
-    this.scene.fog = new THREE.FogExp2(0x88b398, 0.0155);
+    this.scene.fog = new THREE.FogExp2(0x9fb39f, 0.0082);
 
     this.camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 160);
     this.camera.position.set(0, 5.2, 15.2);
@@ -121,13 +124,14 @@ export class GameSceneController {
     // Studio environment reflection for bronze gongs & wood highlights
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.55;
     pmrem.dispose();
 
-    // 3-Point Warm/Cool Lighting Rig + Front Warm Bounce Fill
-    this.hemiLight = new THREE.HemisphereLight(0xe4f5ff, 0x425631, 1.05);
+    // Balanced outdoor sun + warm ground bounce (eliminates pale haze washout)
+    this.hemiLight = new THREE.HemisphereLight(0xf5ecd8, 0x354225, 0.64);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff2d8, 2.25);
+    this.keyLight = new THREE.DirectionalLight(0xffe8c2, 2.05);
     this.keyLight.position.set(16, 26, 18);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.width = 2048;
@@ -143,11 +147,11 @@ export class GameSceneController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xb2e1e6, 0.72);
+    this.rimLight = new THREE.DirectionalLight(0x9ab8aa, 0.36);
     this.rimLight.position.set(-14, 12, -24);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xffddb0, 0.65);
+    this.fillLight = new THREE.DirectionalLight(0xebd0a8, 0.36);
     this.fillLight.position.set(-10, 9, 18);
     this.scene.add(this.fillLight);
 
@@ -221,9 +225,23 @@ export class GameSceneController {
     this.rong.setInteractingExhibit(id);
   }
 
+  public setCameraMode(mode: CameraViewMode) {
+    this.cameraMode = mode;
+    this.character.setBodyVisible(mode !== 'fps' || this.victoryMode);
+  }
+
+  private setZone(nextZone: GameZone) {
+    if (this.zone === nextZone) return;
+    this.zone = nextZone;
+    this.rong.setInteriorMode(nextZone === 'rong_interior');
+    this.syncLighting();
+    this.callbacks.onZoneChange?.(nextZone);
+  }
+
   private syncLighting() {
+    const fog = this.scene.fog as THREE.FogExp2;
     if (this.zone === 'rong_interior') {
-      // Lowered, calm warm-brown wooden interior illuminated softly by SpotLights
+      // Preserved calm warm-brown wooden interior illuminated softly by SpotLights
       this.forest.group.visible = false;
       this.scene.environmentIntensity = 0.25;
       this.hemiLight.color.setHex(0x4a3019);
@@ -234,20 +252,22 @@ export class GameSceneController {
       this.rimLight.intensity = 0.05;
       this.fillLight.intensity = 0.05;
       (this.scene.background as THREE.Color).setHex(0x0c0704);
-      (this.scene.fog as THREE.FogExp2).color.setHex(0x0c0704);
+      fog.color.setHex(0x0c0704);
+      fog.density = 0.014;
     } else {
       this.forest.group.visible = true;
-      this.scene.environmentIntensity = 1.0;
-      this.hemiLight.color.setHex(0xe4f5ff);
-      this.hemiLight.groundColor.setHex(0x425631);
+      this.scene.environmentIntensity = 0.55;
+      this.hemiLight.color.setHex(0xf5ecd8);
+      this.hemiLight.groundColor.setHex(0x354225);
       this.keyLight.castShadow = !this.isSoftwareGl;
       const targetBg = this.isNight ? _nightBg : _dayBg;
       (this.scene.background as THREE.Color).copy(targetBg);
-      (this.scene.fog as THREE.FogExp2).color.copy(targetBg);
-      this.hemiLight.intensity = this.isNight ? 0.36 : 1.05;
-      this.keyLight.intensity = this.isNight ? 0.52 : 2.25;
-      this.rimLight.intensity = this.isNight ? 0.34 : 0.72;
-      this.fillLight.intensity = this.isNight ? 0.24 : 0.65;
+      fog.color.copy(targetBg);
+      fog.density = this.isNight ? 0.0105 : 0.0082;
+      this.hemiLight.intensity = this.isNight ? 0.28 : 0.64;
+      this.keyLight.intensity = this.isNight ? 0.45 : 2.05;
+      this.rimLight.intensity = this.isNight ? 0.26 : 0.36;
+      this.fillLight.intensity = this.isNight ? 0.20 : 0.36;
     }
   }
 
@@ -270,14 +290,13 @@ export class GameSceneController {
 
   public triggerVictory() {
     this.victoryMode = true;
-    this.zone = 'forest';
-    this.rong.setInteriorMode(false);
-    this.syncLighting();
+    this.setZone('forest');
     // Bring character out onto central plaza to celebrate under the 7-color fireworks!
     this.playerX = 0;
     this.playerZ = 1.6;
     this.playerY = 0;
     this.character.root.position.set(this.playerX, this.playerY, this.playerZ);
+    this.character.setBodyVisible(true);
     this.character.setVictoryMode(true);
     this.fireworks.start();
   }
@@ -291,27 +310,27 @@ export class GameSceneController {
     this.isNight = false;
     this.forest.setNightMode(false);
     this.rong.setDoorUnlocked(false);
-    this.rong.setInteriorMode(false);
     this.rong.setInteractingExhibit(null);
     this.rong.setNightMode(false);
-    this.zone = 'forest';
+    this.setZone('forest');
     this.playerX = 0;
     this.playerZ = 4.2;
     this.playerY = 0;
     this.character.root.position.set(this.playerX, this.playerY, this.playerZ);
+    this.character.setYaw(Math.PI);
+    this.character.setBodyVisible(this.cameraMode !== 'fps');
     this.syncLighting();
     this.lastSnapshotKey = '';
   }
 
   public stepInsideIfReady() {
     if (!this.doorUnlocked) return;
-    this.zone = 'rong_interior';
-    this.rong.setInteriorMode(true);
-    this.syncLighting();
+    this.setZone('rong_interior');
     this.playerX = 0;
     this.playerZ = -9.6;
     this.playerY = FLOOR_Y;
     this.character.root.position.set(this.playerX, this.playerY, this.playerZ);
+    this.character.setYaw(Math.PI);
     this.lastSnapshotKey = '';
   }
 
@@ -444,9 +463,7 @@ export class GameSceneController {
         }
         // Enter Nhà Rông interior seamlessly!
         if (this.playerZ < DOOR_Z - 0.25 && Math.abs(this.playerX) <= 1.15) {
-          this.zone = 'rong_interior';
-          this.rong.setInteriorMode(true);
-          this.syncLighting();
+          this.setZone('rong_interior');
         }
       }
 
@@ -466,9 +483,7 @@ export class GameSceneController {
 
       // Exit back onto porch seamlessly!
       if (this.playerZ > DOOR_Z + 0.25 && Math.abs(this.playerX) <= 1.15) {
-        this.zone = 'forest';
-        this.rong.setInteriorMode(false);
-        this.syncLighting();
+        this.setZone('forest');
       }
 
       this.pushOutCircles(this.rong.interiorCircleColliders);
@@ -522,41 +537,172 @@ export class GameSceneController {
     return 'Không gian Nhà Rông';
   }
 
+  private pushOutCameraCircles(pos: THREE.Vector3, circles: CircleCollider[]) {
+    for (let i = 0; i < circles.length; i++) {
+      const c = circles[i];
+      const dx = pos.x - c.x;
+      const dz = pos.z - c.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = CAMERA_RADIUS + c.radius;
+      if (dist < minDist) {
+        if (dist < 0.0001) {
+          pos.z += minDist;
+        } else {
+          const push = (minDist - dist) / dist;
+          pos.x += dx * push;
+          pos.z += dz * push;
+        }
+      }
+    }
+  }
+
+  private clampCameraPosition(pos: THREE.Vector3) {
+    if (this.zone === 'rong_interior') {
+      // Hard collision lock inside wooden walls, front/back walls & sloped A-frame ceiling
+      pos.x = THREE.MathUtils.clamp(pos.x, -7.35, 7.35);
+      pos.z = THREE.MathUtils.clamp(pos.z, -21.45, DOOR_Z - 0.56);
+
+      const tRoof = THREE.MathUtils.clamp((Math.abs(pos.x) - 0.28) / (8.86 - 0.28), 0, 1);
+      const slopedCeilingY = FLOOR_Y + 13.4 - tRoof * (13.4 - 2.76);
+      pos.y = THREE.MathUtils.clamp(pos.y, FLOOR_Y + 0.68, Math.min(slopedCeilingY - 0.6, FLOOR_Y + 7.2));
+
+      // Respect front & back slanted gables when elevated
+      if (pos.y > FLOOR_Y + 3.05) {
+        const tGable = THREE.MathUtils.clamp((pos.y - (FLOOR_Y + 2.9)) / 10.7, 0, 1);
+        const maxGableZ = THREE.MathUtils.lerp(-7.2, -9.6, tGable) - 0.45;
+        const minGableZ = THREE.MathUtils.lerp(-23.4, -21.0, tGable) + 0.45;
+        pos.z = THREE.MathUtils.clamp(pos.z, minGableZ, Math.min(maxGableZ, DOOR_Z - 0.56));
+      }
+
+      this.pushOutCameraCircles(pos, this.rong.interiorCircleColliders);
+      pos.x = THREE.MathUtils.clamp(pos.x, -7.35, 7.35);
+      pos.z = THREE.MathUtils.clamp(pos.z, -21.45, DOOR_Z - 0.56);
+    } else {
+      // Keep outdoor camera above ground & clear of Rumah Rông exterior walls/trees
+      pos.x = THREE.MathUtils.clamp(pos.x, -22, 22);
+      pos.z = THREE.MathUtils.clamp(pos.z, -10.5, 24);
+
+      if (pos.y < FLOOR_Y + 13.6 && Math.abs(pos.x) < 9.2 && pos.z < -6.4 && pos.z > -23.8) {
+        const onPorch = Math.abs(pos.x) < 5.0 && pos.z > -8.1 && pos.y >= FLOOR_Y + 0.6;
+        if (!onPorch) {
+          pos.z = -6.35;
+        }
+      }
+
+      if (pos.y < 5.8) {
+        this.pushOutCameraCircles(pos, this.forest.colliders);
+      }
+
+      const groundMin = this.computeGroundY(pos.x, pos.z) + 0.65;
+      pos.y = THREE.MathUtils.clamp(pos.y, groundMin, 20);
+    }
+  }
+
+  private findClosestExhibitForCamera() {
+    let best = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < this.rong.exhibits.length; i++) {
+      const ex = this.rong.exhibits[i];
+      if (this.zone === 'forest' && ex.id !== 'door') continue;
+      if (this.zone === 'rong_interior' && ex.id === 'door') continue;
+      const dist = Math.hypot(this.playerX - ex.x, this.playerZ - ex.z);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = ex;
+      }
+    }
+    return best ? { ex: best, dist: bestDist } : null;
+  }
+
   private updateCamera(delta: number) {
+    let dampFactor = 6.5;
+
     if (this.victoryMode) {
-      // Wide celebratory front view framing the Nhà Rông roof, character & 7-color fireworks
+      this.character.setBodyVisible(true);
       _camTargetPos.set(0, 5.2, 16.2);
       _camTargetLook.set(0, 5.4, -8.5);
-    } else if (this.zone === 'forest') {
-      // Fixed front-facing camera following player depth & lateral position
+    } else if (this.cameraMode === 'overview') {
+      this.character.setBodyVisible(true);
+      if (this.zone === 'forest') {
+        _camTargetPos.set(0, 12.2, 21.2);
+        _camTargetLook.set(0, 3.2, -6.5);
+      } else {
+        _camTargetPos.set(0, FLOOR_Y + 5.6, DOOR_Z - 1.25);
+        _camTargetLook.set(0, FLOOR_Y + 1.65, -16.8);
+      }
+    } else if (this.cameraMode === 'fps') {
+      this.character.setBodyVisible(false);
+      dampFactor = 12.0;
+      const yaw = this.character.getYaw();
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
       _camTargetPos.set(
-        this.playerX * 0.45,
-        this.playerY + 4.9,
-        this.playerZ + 11.2
+        this.playerX + fx * 0.08,
+        this.playerY + 1.56,
+        this.playerZ + fz * 0.08
       );
       _camTargetLook.set(
-        this.playerX * 0.35,
-        this.playerY + 1.85,
-        this.playerZ - 3.6
+        this.playerX + fx * 6.5,
+        this.playerY + 1.44,
+        this.playerZ + fz * 6.5
       );
+    } else if (this.cameraMode === 'closeup') {
+      this.character.setBodyVisible(true);
+      const match = this.findClosestExhibitForCamera();
+      if (match && (this.zone === 'rong_interior' || match.dist <= 8.5)) {
+        const { ex } = match;
+        if (ex.id === 'door') {
+          _camTargetPos.set(0, FLOOR_Y + 1.85, DOOR_Z + 2.8);
+          _camTargetLook.set(0, FLOOR_Y + 1.42, DOOR_Z);
+        } else {
+          const offsetX = ex.x < 0 ? 2.45 : ex.x > 0 ? -2.45 : 0.8;
+          const offsetZ = ex.z < -18.5 ? 2.35 : 1.75;
+          _camTargetPos.set(ex.x + offsetX, ex.y + 1.55, ex.z + offsetZ);
+          _camTargetLook.set(ex.x, ex.y + 1.12, ex.z);
+        }
+      } else {
+        _camTargetPos.set(this.playerX + 1.35, this.playerY + 2.25, this.playerZ + 3.8);
+        _camTargetLook.set(this.playerX * 0.5, this.playerY + 1.5, this.playerZ - 2.4);
+      }
     } else {
-      // Inside Nhà Rông: front-facing camera with generous wide-angle interior view
-      _camTargetPos.set(
-        this.playerX * 0.46,
-        FLOOR_Y + 3.45,
-        Math.max(this.playerZ + 7.2, -9.2)
-      );
-      _camTargetLook.set(
-        this.playerX * 0.38,
-        FLOOR_Y + 1.35,
-        this.playerZ - 4.8
-      );
+      // 'tps': Smooth third-person follow
+      this.character.setBodyVisible(true);
+      if (this.zone === 'forest') {
+        _camTargetPos.set(
+          this.playerX * 0.45,
+          this.playerY + 4.9,
+          this.playerZ + 11.2
+        );
+        _camTargetLook.set(
+          this.playerX * 0.35,
+          this.playerY + 1.85,
+          this.playerZ - 3.6
+        );
+      } else {
+        _camTargetPos.set(
+          this.playerX * 0.46,
+          FLOOR_Y + 3.45,
+          Math.max(this.playerZ + 7.2, -9.2)
+        );
+        _camTargetLook.set(
+          this.playerX * 0.38,
+          FLOOR_Y + 1.35,
+          this.playerZ - 4.8
+        );
+      }
     }
 
-    const dampFactor = 6.5;
+    if (!this.victoryMode) {
+      this.clampCameraPosition(_camTargetPos);
+    }
+
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camTargetPos.x, dampFactor, delta);
     this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camTargetPos.y, dampFactor, delta);
     this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camTargetPos.z, dampFactor, delta);
+
+    if (!this.victoryMode) {
+      this.clampCameraPosition(this.camera.position);
+    }
 
     _camCurrentLook.x = THREE.MathUtils.damp(_camCurrentLook.x, _camTargetLook.x, dampFactor, delta);
     _camCurrentLook.y = THREE.MathUtils.damp(_camCurrentLook.y, _camTargetLook.y, dampFactor, delta);

@@ -25,13 +25,14 @@ export interface TextureLibrary {
   bamboo: THREE.CanvasTexture;
   bronzeGong: THREE.CanvasTexture;
   wovenBamboo: THREE.CanvasTexture;
-  brocadeXoDang: THREE.CanvasTexture;
+  brocadeXoDang: THREE.Texture;
   brocadeBaNa: THREE.CanvasTexture;
   brocadeGieTrieng: THREE.CanvasTexture;
-  brocadeGiaRai: THREE.CanvasTexture;
+  brocadeGiaRai: THREE.Texture;
   brocadeBrau: THREE.CanvasTexture;
   brocadeRoMam: THREE.CanvasTexture;
   brocadeHre: THREE.CanvasTexture;
+  onBrocadeAspect: (which: 'jrai' | 'xodang', cb: (aspect: number) => void) => void;
   carvedDoor: THREE.CanvasTexture;
   bark: THREE.CanvasTexture;
   mossStone: THREE.CanvasTexture;
@@ -46,62 +47,72 @@ export function createPlaqueTexture(
   maxAnisotropy = 4
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 192;
+  canvas.width = 1024;
+  canvas.height = 384;
   const ctx = canvas.getContext('2d')!;
 
-  // Dark carved wood plaque background
-  ctx.fillStyle = '#26170f';
-  ctx.fillRect(0, 0, 512, 192);
+  // Rich matte dark walnut plaque background for glare-free legibility
+  ctx.fillStyle = '#1b1009';
+  ctx.fillRect(0, 0, 1024, 384);
 
   // Subtle woodgrain streaks
-  ctx.strokeStyle = 'rgba(255, 220, 175, 0.06)';
-  ctx.lineWidth = 2;
-  for (let y = 8; y < 192; y += 10) {
+  ctx.strokeStyle = 'rgba(255, 224, 180, 0.04)';
+  ctx.lineWidth = 3;
+  for (let y = 16; y < 384; y += 18) {
     ctx.beginPath();
     ctx.moveTo(0, y);
-    ctx.bezierCurveTo(160, y + 3, 340, y - 3, 512, y);
+    ctx.bezierCurveTo(320, y + 4, 680, y - 4, 1024, y);
     ctx.stroke();
   }
 
-  // Border trim
+  // Crisp double gold border trim
   ctx.strokeStyle = '#c89b54';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(10, 10, 492, 172);
-  ctx.strokeStyle = 'rgba(200, 155, 84, 0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(18, 18, 476, 156);
+  ctx.lineWidth = 8;
+  ctx.strokeRect(20, 20, 984, 344);
+  ctx.strokeStyle = 'rgba(216, 174, 104, 0.35)';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(36, 36, 952, 312);
 
-  // Title
-  ctx.fillStyle = '#f6e7cb';
-  ctx.font = 'bold 28px "Plus Jakarta Sans", sans-serif';
+  // Crisp high-contrast title
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(title, 256, 74, 450);
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
 
-  // Subtitle
-  ctx.fillStyle = '#d4b483';
-  ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(subtitle, 256, 126, 450);
+  ctx.fillStyle = '#fff5e0';
+  ctx.font = '700 54px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(title, 512, 146, 900);
 
-  return configureTexture(canvas, 1, 1, maxAnisotropy);
+  // Crisp subtitle
+  ctx.fillStyle = '#e5c690';
+  ctx.font = '500 38px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(subtitle, 512, 248, 900);
+
+  const tex = configureTexture(canvas, 1, 1, maxAnisotropy);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
 }
 
 export function createTextureLibrary(maxAnisotropy = 4): TextureLibrary {
-  const allTextures: THREE.CanvasTexture[] = [];
-  const register = (t: THREE.CanvasTexture) => {
+  const allTextures: THREE.Texture[] = [];
+  const register = <T extends THREE.Texture>(t: T): T => {
     allTextures.push(t);
     return t;
   };
 
-  // 1. Central Highlands reddish-brown basalt earth
+  // 1. Natural Central Highlands reddish-brown basalt earth
   const earth = register(
     (() => {
       const c = document.createElement('canvas');
       c.width = 512;
       c.height = 512;
       const ctx = c.getContext('2d')!;
-      ctx.fillStyle = '#6c4932';
+      ctx.fillStyle = '#5a3b27';
       ctx.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 4500; i++) {
         const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
@@ -111,10 +122,10 @@ export function createTextureLibrary(maxAnisotropy = 4): TextureLibrary {
         const r = 1 + (i % 4);
         ctx.fillStyle =
           i % 3 === 0
-            ? 'rgba(138, 94, 62, 0.32)'
+            ? 'rgba(122, 82, 52, 0.30)'
             : i % 3 === 1
-            ? 'rgba(72, 46, 30, 0.35)'
-            : 'rgba(168, 126, 90, 0.18)';
+            ? 'rgba(58, 36, 22, 0.38)'
+            : 'rgba(148, 108, 76, 0.16)';
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fill();
@@ -418,90 +429,41 @@ export function createTextureLibrary(maxAnisotropy = 4): TextureLibrary {
     })()
   );
 
-  // 10. Authentic Gia Rai Brocade: Rhythmic horizontal stripes, ochre/rust/white stepped combs & wave bands
-  const brocadeGiaRai = register(
-    (() => {
-      const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 512;
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = '#1f1614';
-      ctx.fillRect(0, 0, 512, 512);
+  // 10 & 11. Real documentary brocade photo textures loaded via THREE.TextureLoader (no procedural overdraw)
+  const textureLoader = new THREE.TextureLoader();
+  const brocadeAspects: { jrai?: number; xodang?: number } = {};
+  const brocadeCallbacks: {
+    jrai: Array<(aspect: number) => void>;
+    xodang: Array<(aspect: number) => void>;
+  } = { jrai: [], xodang: [] };
 
-      // Distinct horizontal rhythmic stripes (charcoal, rust red, ochre gold, ivory)
-      const stripes = [
-        { y: 16, h: 16, color: '#d89b38' },
-        { y: 40, h: 48, color: '#8f271e' },
-        { y: 100, h: 12, color: '#e6dcc5' },
-        { y: 196, h: 18, color: '#d89b38' },
-        { y: 224, h: 64, color: '#8f271e' },
-        { y: 298, h: 18, color: '#d89b38' },
-        { y: 400, h: 12, color: '#e6dcc5' },
-        { y: 424, h: 48, color: '#8f271e' },
-        { y: 480, h: 16, color: '#d89b38' },
-      ];
-      stripes.forEach((s) => {
-        ctx.fillStyle = s.color;
-        ctx.fillRect(0, s.y, 512, s.h);
-      });
-
-      // Stepped-comb ("răng lược") & double-triangle motifs along center and outer registers
-      const drawCombRow = (yBase: number, color: string) => {
-        ctx.fillStyle = color;
-        for (let x = 8; x < 512; x += 32) {
-          ctx.fillRect(x, yBase, 16, 12);
-          ctx.fillRect(x + 4, yBase - 10, 8, 10);
-          ctx.fillRect(x + 6, yBase - 18, 4, 8);
-        }
-      };
-      drawCombRow(154, '#e6dcc5');
-      drawCombRow(356, '#d89b38');
-
-      // Stylized geometric wave triangles inside central rust band
-      ctx.fillStyle = '#e6dcc5';
-      for (let x = 0; x < 512; x += 48) {
-        ctx.beginPath();
-        ctx.moveTo(x, 280);
-        ctx.lineTo(x + 24, 232);
-        ctx.lineTo(x + 48, 280);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#1f1614';
-        ctx.beginPath();
-        ctx.moveTo(x + 12, 276);
-        ctx.lineTo(x + 24, 248);
-        ctx.lineTo(x + 36, 276);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#e6dcc5';
+  const loadRealBrocade = (url: string, key: 'jrai' | 'xodang'): THREE.Texture => {
+    const tex = textureLoader.load(url, (loaded) => {
+      const img = loaded.image as { width?: number; height?: number } | undefined;
+      if (img && img.width && img.height) {
+        const aspect = img.width / img.height;
+        brocadeAspects[key] = aspect;
+        brocadeCallbacks[key].forEach((cb) => cb(aspect));
       }
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(1, 1);
+    tex.anisotropy = maxAnisotropy;
+    return register(tex);
+  };
 
-      // Fine woven thread texture
-      for (let i = 0; i < 512; i += 4) {
-        ctx.fillStyle = i % 8 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)';
-        ctx.fillRect(0, i, 512, 1.5);
-        ctx.fillRect(i, 0, 1.5, 512);
-      }
+  const brocadeGiaRai = loadRealBrocade('/assets/textures/tho_cam_jrai.jpg', 'jrai');
+  const brocadeXoDang = loadRealBrocade('/assets/textures/tho_cam_xodang.jpg', 'xodang');
 
-      return configureTexture(c, 1, 1, maxAnisotropy);
-    })()
-  );
-
-  // 11. Xơ Đăng Brocade
-  const brocadeXoDang = register((() => {
-    const c = document.createElement('canvas');
-    c.width = 512; c.height = 512;
-    const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#141c14'; ctx.fillRect(0, 0, 512, 512);
-    ctx.fillStyle = '#9e1c20'; ctx.fillRect(0, 32, 512, 40);
-    ctx.fillStyle = '#e8dcc5'; ctx.fillRect(0, 80, 512, 12);
-    ctx.fillStyle = '#9e1c20'; ctx.fillRect(0, 420, 512, 40);
-    for(let x=32; x<512; x+=48) {
-      ctx.fillStyle = '#c9923d'; ctx.beginPath(); ctx.arc(x, 256, 18, 0, Math.PI*2); ctx.fill();
+  const onBrocadeAspect = (which: 'jrai' | 'xodang', cb: (aspect: number) => void) => {
+    const existing = brocadeAspects[which];
+    if (existing) {
+      cb(existing);
     }
-    return configureTexture(c, 1, 1, maxAnisotropy);
-  })());
+    brocadeCallbacks[which].push(cb);
+  };
 
   // 12. Giẻ Triêng Brocade
   const brocadeGieTrieng = register((() => {
@@ -702,6 +664,7 @@ export function createTextureLibrary(maxAnisotropy = 4): TextureLibrary {
     brocadeBrau,
     brocadeRoMam,
     brocadeHre,
+    onBrocadeAspect,
     carvedDoor,
     bark,
     mossStone,

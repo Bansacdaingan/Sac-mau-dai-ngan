@@ -68,9 +68,13 @@
         if (!introScreen || !video || !skipBtn) return;
 
         var closed = false;
-        function closeIntro() {
+        function closeIntro(skipped) {
           if (closed) return;
           closed = true;
+          window.__sacmauIntroClosed = true;
+          window.dispatchEvent(
+            new CustomEvent('sacmau:intro-closed', { detail: { skipped: Boolean(skipped) } })
+          );
           introScreen.removeEventListener('pointerdown', unmuteOnInteraction);
           window.removeEventListener('keydown', unmuteOnInteraction);
           try {

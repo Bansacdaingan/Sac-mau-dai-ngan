@@ -207,38 +207,50 @@ export function buildRongWorld(
   exteriorBoxColliders.push({ minX: -8.6, maxX: -1.65, minZ: -22.8, maxZ: -6.7 });
   exteriorBoxColliders.push({ minX: 1.65, maxX: 8.6, minZ: -22.8, maxZ: -6.7 });
 
-  // --- 2. Notched Wooden Staircase ---
+  // --- 2. Notched Wooden Staircase (Refined proportions with solid timber stringers) ---
   const stairGroup = new THREE.Group();
   const stepCount = 9;
   for (let i = 0; i < stepCount; i++) {
     const t = i / (stepCount - 1);
     const sz = THREE.MathUtils.lerp(STAIR_START_Z, STAIR_END_Z + 0.15, t);
-    const sy = THREE.MathUtils.lerp(0.12, FLOOR_Y - 0.08, t);
-    const step = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.18, 0.42), darkWoodMat);
+    const sy = THREE.MathUtils.lerp(0.11, FLOOR_Y - 0.06, t);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.14, 0.36), darkWoodMat);
     step.position.set(0, sy, sz);
     step.castShadow = true;
     step.receiveShadow = true;
     stairGroup.add(step);
   }
-  [-1.42, 1.42].forEach((rx) => {
+  [-1.16, 1.16].forEach((sx) => {
+    const stringerCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx, 0.04, STAIR_START_Z + 0.15),
+      new THREE.Vector3(sx, FLOOR_Y - 0.12, STAIR_END_Z + 0.12),
+    ]);
+    const stringer = new THREE.Mesh(
+      new THREE.TubeGeometry(stringerCurve, 8, 0.1, 7, false),
+      darkWoodMat
+    );
+    stringer.castShadow = true;
+    stairGroup.add(stringer);
+  });
+  [-1.3, 1.3].forEach((rx) => {
     const railCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(rx, 0.85, STAIR_START_Z + 0.15),
-      new THREE.Vector3(rx, FLOOR_Y + 0.85, STAIR_END_Z + 0.1),
+      new THREE.Vector3(rx, 0.82, STAIR_START_Z + 0.14),
+      new THREE.Vector3(rx, FLOOR_Y + 0.82, STAIR_END_Z + 0.1),
     ]);
     const rail = new THREE.Mesh(
-      new THREE.TubeGeometry(railCurve, 8, 0.08, 8, false),
+      new THREE.TubeGeometry(railCurve, 8, 0.065, 8, false),
       darkWoodMat
     );
     rail.castShadow = true;
     stairGroup.add(rail);
 
-    const frontPost = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.25, 8), darkWoodMat);
-    frontPost.position.set(rx, 0.62, STAIR_START_Z + 0.15);
+    const frontPost = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 1.16, 8), darkWoodMat);
+    frontPost.position.set(rx, 0.58, STAIR_START_Z + 0.14);
     frontPost.castShadow = true;
     stairGroup.add(frontPost);
 
-    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 8), warmWoodMat);
-    finial.position.set(rx, 1.38, STAIR_START_Z + 0.15);
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 8), warmWoodMat);
+    finial.position.set(rx, 1.28, STAIR_START_Z + 0.14);
     stairGroup.add(finial);
   });
   group.add(stairGroup);
@@ -462,16 +474,26 @@ export function buildRongWorld(
     post.position.y = 0.32;
     stand.add(post);
 
+    const plaqueFaceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.12,
+      transparent: false,
+      depthWrite: true,
+    });
+    disposableMaterials.push(plaqueFaceMat);
+
     const board = new THREE.Mesh(
-      new THREE.BoxGeometry(1.15, 0.44, 0.05),
+      new THREE.BoxGeometry(1.18, 0.45, 0.05),
       [
         darkWoodMat, darkWoodMat, darkWoodMat, darkWoodMat,
-        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, transparent: false, depthWrite: true }),
+        plaqueFaceMat,
         darkWoodMat,
       ]
     );
     board.position.y = 0.72;
-    board.rotation.x = -0.38;
+    board.rotation.x = -0.24;
     stand.add(board);
     parent.add(stand);
   }
@@ -516,27 +538,35 @@ export function buildRongWorld(
   // =========================================================================
   const courtyardGroup = new THREE.Group();
 
-  // 1. Cây Nêu standing 9m tall to the right of the campfire (1.1, 1.4)
+  // 1. Cây Nêu standing 8.4m tall with refined proportions & grounded stone base
   const cayNeuX = 1.1;
   const cayNeuZ = 1.4;
   const cayNeuGroup = new THREE.Group();
   cayNeuGroup.position.set(cayNeuX, 0, cayNeuZ);
 
-  const neuHeight = 9.0;
-  // Tapered bamboo pole narrowing smoothly to a pointed tip at 9.0m
+  const neuHeight = 8.4;
   const neuProfile = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.165, 0.0),
-    new THREE.Vector2(0.15, 2.2),
-    new THREE.Vector2(0.125, 4.4),
-    new THREE.Vector2(0.092, 6.4),
-    new THREE.Vector2(0.056, 7.8),
-    new THREE.Vector2(0.024, 8.6),
+    new THREE.Vector2(0.145, 0.0),
+    new THREE.Vector2(0.132, 2.0),
+    new THREE.Vector2(0.11, 4.1),
+    new THREE.Vector2(0.082, 6.0),
+    new THREE.Vector2(0.05, 7.2),
+    new THREE.Vector2(0.022, 8.0),
     new THREE.Vector2(0.003, neuHeight),
   ];
   const neuPole = new THREE.Mesh(new THREE.LatheGeometry(neuProfile, 12), bambooMat);
   neuPole.castShadow = true;
   cayNeuGroup.add(neuPole);
+
+  // Compact carved timber & stone collar grounding Cây Nêu into the packed-earth courtyard
+  const neuBaseCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.3, 0.16, 12),
+    new THREE.MeshStandardMaterial({ map: textures.mossStone, color: 0x5c5b53, roughness: 0.92 })
+  );
+  neuBaseCollar.position.y = 0.08;
+  neuBaseCollar.receiveShadow = true;
+  cayNeuGroup.add(neuBaseCollar);
 
   const getNeuRadiusAtY = (y: number): number => {
     for (let k = 1; k < neuProfile.length; k++) {
@@ -550,38 +580,37 @@ export function buildRongWorld(
     return 0.01;
   };
 
-  const bandMatRed = new THREE.MeshStandardMaterial({ color: 0x9e1c20, roughness: 0.8, transparent: false, depthWrite: true });
-  const bandMatWhite = new THREE.MeshStandardMaterial({ color: 0xece1cc, roughness: 0.8, transparent: false, depthWrite: true });
-  const bandMatBlack = new THREE.MeshStandardMaterial({ color: 0x1e1a18, roughness: 0.85, transparent: false, depthWrite: true });
-  [1.1, 2.1, 3.1, 4.1, 5.1, 6.1, 7.05, 7.85].forEach((by, idx) => {
+  const bandMatRed = new THREE.MeshStandardMaterial({ color: 0x961e22, roughness: 0.84, transparent: false, depthWrite: true });
+  const bandMatWhite = new THREE.MeshStandardMaterial({ color: 0xe6dac4, roughness: 0.84, transparent: false, depthWrite: true });
+  const bandMatBlack = new THREE.MeshStandardMaterial({ color: 0x1e1a18, roughness: 0.86, transparent: false, depthWrite: true });
+  [1.0, 1.95, 2.9, 3.85, 4.8, 5.75, 6.65, 7.45].forEach((by, idx) => {
     const mat = idx % 3 === 0 ? bandMatRed : idx % 3 === 1 ? bandMatWhite : bandMatBlack;
-    const rTop = getNeuRadiusAtY(by + 0.13) + 0.006;
-    const rBot = getNeuRadiusAtY(by - 0.13) + 0.006;
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 0.26, 12), mat);
+    const rTop = getNeuRadiusAtY(by + 0.12) + 0.005;
+    const rBot = getNeuRadiusAtY(by - 0.12) + 0.005;
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 0.24, 12), mat);
     ring.position.y = by;
     cayNeuGroup.add(ring);
   });
 
-  // Tied brocade ribbons & cords ("buộc các dây thổ cẩm") along the upper 9m pole
+  // Tied brocade ribbons & cords along the upper pole
   const ribbonMaterials = [
-    new THREE.MeshStandardMaterial({ map: textures.brocadeBaNa, roughness: 0.86, side: THREE.DoubleSide, transparent: false, depthWrite: true }),
-    new THREE.MeshStandardMaterial({ map: textures.brocadeGiaRai, roughness: 0.86, side: THREE.DoubleSide, transparent: false, depthWrite: true }),
-    new THREE.MeshStandardMaterial({ map: textures.brocadeXoDang, roughness: 0.86, side: THREE.DoubleSide, transparent: false, depthWrite: true }),
-    new THREE.MeshStandardMaterial({ map: textures.brocadeHre, roughness: 0.86, side: THREE.DoubleSide, transparent: false, depthWrite: true }),
+    new THREE.MeshStandardMaterial({ map: textures.brocadeBaNa, roughness: 0.9, side: THREE.DoubleSide, transparent: false, depthWrite: true }),
+    new THREE.MeshStandardMaterial({ map: textures.brocadeGiaRai, roughness: 0.9, side: THREE.DoubleSide, transparent: false, depthWrite: true }),
+    new THREE.MeshStandardMaterial({ map: textures.brocadeXoDang, roughness: 0.9, side: THREE.DoubleSide, transparent: false, depthWrite: true }),
+    new THREE.MeshStandardMaterial({ map: textures.brocadeHre, roughness: 0.9, side: THREE.DoubleSide, transparent: false, depthWrite: true }),
   ];
 
   const tiedRibbonPivots: Array<{ pivot: THREE.Group; baseTilt: number; phase: number }> = [];
   const tieLevels = [
-    { y: 5.9, count: 4, len: 1.5, width: 0.14 },
-    { y: 6.95, count: 5, len: 1.28, width: 0.12 },
-    { y: 7.85, count: 4, len: 1.02, width: 0.1 },
+    { y: 5.55, count: 4, len: 1.32, width: 0.12 },
+    { y: 6.5, count: 5, len: 1.12, width: 0.105 },
+    { y: 7.35, count: 4, len: 0.9, width: 0.09 },
   ];
 
   tieLevels.forEach((lvl, lIdx) => {
     const rTie = getNeuRadiusAtY(lvl.y);
-    // Knot collar tied around the bamboo pole
     const knotCollar = new THREE.Mesh(
-      new THREE.TorusGeometry(rTie + 0.02, 0.026, 6, 14),
+      new THREE.TorusGeometry(rTie + 0.018, 0.022, 6, 14),
       lIdx % 2 === 0 ? bandMatRed : bandMatWhite
     );
     knotCollar.rotation.x = Math.PI / 2;
@@ -591,7 +620,7 @@ export function buildRongWorld(
     for (let i = 0; i < lvl.count; i++) {
       const angle = (i / lvl.count) * Math.PI * 2 + lIdx * 0.45;
       const pivot = new THREE.Group();
-      pivot.position.set(Math.cos(angle) * (rTie + 0.022), lvl.y, Math.sin(angle) * (rTie + 0.022));
+      pivot.position.set(Math.cos(angle) * (rTie + 0.02), lvl.y, Math.sin(angle) * (rTie + 0.02));
       pivot.rotation.y = -angle + Math.PI / 2;
 
       const ribbonGeo = new THREE.PlaneGeometry(lvl.width, lvl.len, 2, 6);
@@ -599,42 +628,42 @@ export function buildRongWorld(
       for (let p = 0; p < rPos.count; p++) {
         const py = rPos.getY(p);
         const dropFrac = (lvl.len * 0.5 - py) / lvl.len;
-        rPos.setZ(p, Math.sin(dropFrac * Math.PI) * 0.09 + dropFrac * 0.16);
+        rPos.setZ(p, Math.sin(dropFrac * Math.PI) * 0.08 + dropFrac * 0.14);
       }
       ribbonGeo.computeVertexNormals();
 
       const mat = ribbonMaterials[(lIdx + i) % ribbonMaterials.length];
       const ribbon = new THREE.Mesh(ribbonGeo, mat);
-      ribbon.position.set(0, -lvl.len * 0.5, 0.045);
+      ribbon.position.set(0, -lvl.len * 0.5, 0.04);
       ribbon.castShadow = true;
       pivot.add(ribbon);
 
-      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, lvl.len * 0.88, 5), bandMatRed);
-      cord.position.set(lvl.width * 0.35, -lvl.len * 0.44, 0.065);
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, lvl.len * 0.86, 5), bandMatRed);
+      cord.position.set(lvl.width * 0.35, -lvl.len * 0.43, 0.06);
       cord.rotation.x = 0.12;
       pivot.add(cord);
 
-      const baseTilt = 0.22 + lIdx * 0.04;
+      const baseTilt = 0.2 + lIdx * 0.04;
       pivot.rotation.x = baseTilt;
       cayNeuGroup.add(pivot);
       tiedRibbonPivots.push({ pivot, baseTilt, phase: lIdx * 1.4 + i * 0.9 });
     }
   });
 
-  // Woven bamboo tassels below the pointed 9m tip (no round sun disc per user preference)
+  // Woven bamboo tassels below the pointed tip
   const tasselGroup = new THREE.Group();
-  tasselGroup.position.y = 8.15;
+  tasselGroup.position.y = 7.65;
   for (let t = 0; t < 6; t++) {
     const ta = (t / 6) * Math.PI * 2;
-    const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.036, 0.82, 5), wovenMat);
-    strand.position.set(Math.cos(ta) * 0.24, -0.36, Math.sin(ta) * 0.24);
-    strand.rotation.z = Math.cos(ta) * 0.32;
+    const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.032, 0.72, 5), wovenMat);
+    strand.position.set(Math.cos(ta) * 0.21, -0.32, Math.sin(ta) * 0.21);
+    strand.rotation.z = Math.cos(ta) * 0.3;
     tasselGroup.add(strand);
   }
   cayNeuGroup.add(tasselGroup);
   courtyardGroup.add(cayNeuGroup);
   group.add(courtyardGroup);
-  exteriorCircleColliders.push({ x: cayNeuX, z: cayNeuZ, radius: 0.55 });
+  exteriorCircleColliders.push({ x: cayNeuX, z: cayNeuZ, radius: 0.52 });
 
   // 2. Upgraded Campfire pushed back 6m (-3.0, 1.4)
   const campfireX = -3.0;
@@ -1583,26 +1612,29 @@ export function buildRongWorld(
   });
 
   // =========================================================================
-  // EXHIBIT 7 & 8: KHU VỰC THỔ CẨM (Right Back Interior)
+  // EXHIBIT 7 & 8: KHU VỰC THỔ CẨM (Real Documentary Brocade Photo Textures)
   // =========================================================================
-  const baNaMat = new THREE.MeshStandardMaterial({
-    color: 0xb8aa9c,
-    map: textures.brocadeBaNa,
-    roughness: 0.9,
-    metalness: 0.01,
+  const xoDangMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.brocadeXoDang,
+    roughness: 0.96,
+    metalness: 0.0,
+    envMapIntensity: 0.1,
     side: THREE.DoubleSide,
     transparent: false,
     depthWrite: true,
   });
-  const giaRaiMat = new THREE.MeshStandardMaterial({
-    color: 0xb8aa9c,
+  const jraiMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
     map: textures.brocadeGiaRai,
-    roughness: 0.9,
-    metalness: 0.01,
+    roughness: 0.96,
+    metalness: 0.0,
+    envMapIntensity: 0.1,
     side: THREE.DoubleSide,
     transparent: false,
     depthWrite: true,
   });
+  disposableMaterials.push(xoDangMat, jraiMat);
 
   const brocade1Group = new THREE.Group();
   brocade1Group.position.set(5.2, FLOOR_Y, -17.4);
@@ -1619,31 +1651,25 @@ export function buildRongWorld(
   frameTop.position.set(0, 2.24, 0);
   brocade1Group.add(frameTop);
 
-  const baNaBannerGeo = new THREE.PlaneGeometry(1.15, 1.65, 8, 12);
-  const bPos = baNaBannerGeo.attributes.position;
+  // Unit square plane scaled dynamically when tho_cam_xodang.jpg loads so aspect ratio is never distorted
+  const xoDangBannerGeo = new THREE.PlaneGeometry(1, 1, 6, 10);
+  const bPos = xoDangBannerGeo.attributes.position;
   for (let i = 0; i < bPos.count; i++) {
     const y = bPos.getY(i);
-    bPos.setZ(i, Math.sin((y + 0.8) * 2.2) * 0.035);
+    bPos.setZ(i, Math.sin((y + 0.5) * Math.PI) * 0.025);
   }
-  baNaBannerGeo.computeVertexNormals();
-  const baNaBanner = new THREE.Mesh(baNaBannerGeo, baNaMat);
-  baNaBanner.position.set(-0.52, 1.38, 0.04);
-  baNaBanner.castShadow = true;
-  brocade1Group.add(baNaBanner);
-
-  for (let tx = -1.04; tx <= 0.0; tx += 0.13) {
-    const tassel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.014, 0.008, 0.16, 5),
-      new THREE.MeshStandardMaterial({ color: 0xa61f24, roughness: 0.9, transparent: false, depthWrite: true })
-    );
-    tassel.position.set(tx, 0.48, 0.04);
-    brocade1Group.add(tassel);
-  }
+  xoDangBannerGeo.computeVertexNormals();
+  const xoDangBanner = new THREE.Mesh(xoDangBannerGeo, xoDangMat);
+  xoDangBanner.scale.set(1.12, 1.48, 1);
+  xoDangBanner.position.set(-0.52, 1.38, 0.04);
+  xoDangBanner.castShadow = true;
+  brocade1Group.add(xoDangBanner);
 
   const loomBase = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.12, 0.72), darkWoodMat);
   loomBase.position.set(0.62, 0.06, 0.25);
   brocade1Group.add(loomBase);
-  const loomCloth = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 1.15), baNaMat);
+  const loomCloth = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), xoDangMat);
+  loomCloth.scale.set(0.76, 1.02, 1);
   loomCloth.rotation.x = -0.78;
   loomCloth.position.set(0.62, 0.56, 0.15);
   brocade1Group.add(loomCloth);
@@ -1652,14 +1678,27 @@ export function buildRongWorld(
   shuttle.position.set(0.62, 0.62, 0.2);
   brocade1Group.add(shuttle);
 
-  addPlaque(brocade1Group, 'Thổ Cẩm & Khung Dệt Ba Na', 'Sợi bông tự nhiên, hoa văn hình thoi', 0, 0, 0.84, 0);
+  textures.onBrocadeAspect('xodang', (aspect) => {
+    const maxW = 1.18;
+    const maxH = 1.56;
+    const w = aspect >= maxW / maxH ? maxW : maxH * aspect;
+    const h = w / aspect;
+    xoDangBanner.scale.set(w, h, 1);
+    xoDangBanner.position.y = 2.18 - h * 0.5;
+
+    const loomW = aspect >= 0.78 ? 0.78 : 1.04 * aspect;
+    const loomH = loomW / aspect;
+    loomCloth.scale.set(loomW, loomH, 1);
+  });
+
+  addPlaque(brocade1Group, 'Thổ Cẩm & Khung Dệt Xơ Đăng', 'Sợi bông tự nhiên, nhuộm màu từ rừng', 0, 0, 0.86, 0);
   group.add(brocade1Group);
   interiorCircleColliders.push({ x: 5.2, z: -17.4, radius: 1.45 });
 
   exhibits.push({
     id: 'brocade_1',
     areaName: 'Khu vực Thổ Cẩm',
-    artifactTitle: 'Thổ Cẩm & Khung Dệt Ba Na',
+    artifactTitle: 'Thổ Cẩm & Khung Dệt Xơ Đăng',
     effectType: 'brocade',
     x: 5.2,
     z: -17.4,
@@ -1668,11 +1707,11 @@ export function buildRongWorld(
     group: brocade1Group,
     glowRing: createGlowRing(5.2, FLOOR_Y, -17.4, 0xe85a4f),
     extraEffect: (elapsed, isNear, isInteracting) => {
-      baNaMat.emissive.setHex(0xd9383a);
-      baNaMat.emissiveIntensity = isInteracting
-        ? 0.28 + Math.sin(elapsed * 4) * 0.12
+      xoDangMat.emissive.setHex(0xd9383a);
+      xoDangMat.emissiveIntensity = isInteracting
+        ? 0.16 + Math.sin(elapsed * 4) * 0.08
         : isNear
-        ? 0.12
+        ? 0.06
         : 0;
     },
   });
@@ -1692,8 +1731,9 @@ export function buildRongWorld(
   rail2.position.set(0, 2.12, 0);
   brocade2Group.add(rail2);
 
-  const shawlMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.55, 6, 10), giaRaiMat);
-  shawlMesh.position.set(-0.48, 1.32, 0.04);
+  const shawlMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 6, 10), jraiMat);
+  shawlMesh.scale.set(1.02, 1.44, 1);
+  shawlMesh.position.set(-0.46, 1.35, 0.04);
   shawlMesh.castShadow = true;
   brocade2Group.add(shawlMesh);
 
@@ -1705,20 +1745,34 @@ export function buildRongWorld(
   shoulderBar.position.set(0.55, 1.42, 0.12);
   brocade2Group.add(shoulderBar);
 
-  const tunicTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.88, 12), giaRaiMat);
-  tunicTorso.scale.set(1.25, 1, 0.55);
-  tunicTorso.position.set(0.55, 1.02, 0.12);
-  tunicTorso.castShadow = true;
-  brocade2Group.add(tunicTorso);
+  const tunicPanel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), jraiMat);
+  tunicPanel.scale.set(0.68, 0.92, 1);
+  tunicPanel.position.set(0.55, 0.96, 0.14);
+  tunicPanel.castShadow = true;
+  brocade2Group.add(tunicPanel);
 
-  addPlaque(brocade2Group, 'Trang Phục Gia Rai', 'Dải hoa văn răng lược & sóng nước', 0, 0, 0.78, 0);
+  textures.onBrocadeAspect('jrai', (aspect) => {
+    const maxW = 1.08;
+    const maxH = 1.52;
+    const w = aspect >= maxW / maxH ? maxW : maxH * aspect;
+    const h = w / aspect;
+    shawlMesh.scale.set(w, h, 1);
+    shawlMesh.position.y = 2.08 - h * 0.5;
+
+    const tunicW = aspect >= 0.72 / 0.96 ? 0.72 : 0.96 * aspect;
+    const tunicH = tunicW / aspect;
+    tunicPanel.scale.set(tunicW, tunicH, 1);
+    tunicPanel.position.y = 1.4 - tunicH * 0.5;
+  });
+
+  addPlaque(brocade2Group, 'Trang Phục & Tấm Choàng Jrai', 'Hoa văn dệt tay truyền thống Jrai', 0, 0, 0.8, 0);
   group.add(brocade2Group);
   interiorCircleColliders.push({ x: 2.2, z: -19.8, radius: 1.35 });
 
   exhibits.push({
     id: 'brocade_2',
     areaName: 'Khu vực Thổ Cẩm',
-    artifactTitle: 'Trang Phục & Tấm Choàng Gia Rai',
+    artifactTitle: 'Trang Phục & Tấm Choàng Jrai',
     effectType: 'brocade',
     x: 2.2,
     z: -19.8,
@@ -1727,11 +1781,11 @@ export function buildRongWorld(
     group: brocade2Group,
     glowRing: createGlowRing(2.2, FLOOR_Y, -19.8, 0xe89b3c),
     extraEffect: (elapsed, isNear, isInteracting) => {
-      giaRaiMat.emissive.setHex(0xd88c28);
-      giaRaiMat.emissiveIntensity = isInteracting
-        ? 0.28 + Math.sin(elapsed * 4) * 0.12
+      jraiMat.emissive.setHex(0xd88c28);
+      jraiMat.emissiveIntensity = isInteracting
+        ? 0.16 + Math.sin(elapsed * 4) * 0.08
         : isNear
-        ? 0.12
+        ? 0.06
         : 0;
     },
   });
@@ -1898,11 +1952,11 @@ export function buildRongWorld(
   disposableMaterials.push(volumetricBeamMat);
 
   const spotSpecs: Array<{ lx: number; lz: number; tx: number; tz: number; baseIntensity: number }> = [
-    { lx: -5.2, lz: -12.1, tx: -5.6, tz: -12.2, baseIntensity: 68 }, // Đàn T'rưng
-    { lx: -3.6, lz: -18.2, tx: -3.8, tz: -18.4, baseIntensity: 72 }, // Cồng Chiêng
-    { lx: 5.2, lz: -12.1, tx: 5.6, tz: -12.2, baseIntensity: 68 },   // Nông Cụ & Gùi
-    { lx: 3.6, lz: -18.2, tx: 3.8, tz: -18.4, baseIntensity: 72 },   // Thổ Cẩm
-    { lx: 0.0, lz: -14.6, tx: 0.0, tz: -14.8, baseIntensity: 56 },   // Bếp Lửa & Cột Cái
+    { lx: -5.2, lz: -12.1, tx: -5.6, tz: -12.2, baseIntensity: 62 }, // Đàn T'rưng
+    { lx: -3.6, lz: -18.2, tx: -3.8, tz: -18.4, baseIntensity: 66 }, // Cồng Chiêng
+    { lx: 5.2, lz: -12.1, tx: 5.6, tz: -12.2, baseIntensity: 62 },   // Nông Cụ & Gùi
+    { lx: 3.6, lz: -18.2, tx: 3.8, tz: -18.4, baseIntensity: 58 },   // Thổ Cẩm (gentle to avoid plaque glare)
+    { lx: 0.0, lz: -14.6, tx: 0.0, tz: -14.8, baseIntensity: 52 },   // Bếp Lửa & Cột Cái
   ];
   const lampShadeMat = new THREE.MeshStandardMaterial({ color: 0x301e10, roughness: 0.78, metalness: 0.05, side: THREE.DoubleSide, transparent: false, depthWrite: true });
   const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a3 });

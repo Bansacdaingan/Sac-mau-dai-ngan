@@ -15,6 +15,9 @@ interface PetalParticle {
 
 export interface ExplorerCharacter {
   root: THREE.Group;
+  getYaw: () => number;
+  setYaw: (yaw: number) => void;
+  setBodyVisible: (visible: boolean) => void;
   triggerCorrectCelebration: () => void;
   setVictoryMode: (active: boolean) => void;
   update: (
@@ -193,14 +196,24 @@ export function createExplorerCharacter(
     }
   }
 
-  let currentYaw = 0;
+  let currentYaw = Math.PI;
   let walkCycle = 0;
   let jumpTimer = 0;
   let isJumping = false;
   let victoryActive = false;
 
+  bodyPivot.rotation.y = currentYaw;
+
   return {
     root,
+    getYaw: () => currentYaw,
+    setYaw: (yaw: number) => {
+      currentYaw = yaw;
+      bodyPivot.rotation.y = yaw;
+    },
+    setBodyVisible: (visible: boolean) => {
+      bodyPivot.visible = visible;
+    },
     triggerCorrectCelebration: () => {
       isJumping = true;
       jumpTimer = 0;
@@ -209,6 +222,7 @@ export function createExplorerCharacter(
     setVictoryMode: (active: boolean) => {
       victoryActive = active;
       if (active) {
+        bodyPivot.visible = true;
         spawnFlowerBurst();
       }
     },

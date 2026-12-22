@@ -1,5 +1,7 @@
 export type GameZone = 'forest' | 'rong_interior';
 
+export type CameraViewMode = 'overview' | 'tps' | 'fps' | 'closeup';
+
 export type EffectType =
   | 'door'
   | 'trung'

@@ -112,23 +112,49 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   yardMesh.receiveShadow = true;
   group.add(yardMesh);
 
-  // --- 2. Distant Mountains & Foothill Ridges ---
-  const mountainMat = new THREE.MeshStandardMaterial({
-    color: 0x243b2a,
+  // Subtle natural basalt border stones framing the central packed-earth plaza cleanly
+  const borderStoneMat = new THREE.MeshStandardMaterial({
+    map: textures.mossStone,
+    color: 0x5c5e56,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2;
+    const sx = Math.cos(a) * 8.35;
+    const sz = 2.2 + Math.sin(a) * 9.7;
+    // Keep front staircase opening & forest walkways clear
+    if (sz < -4.2 && Math.abs(sx) < 3.6) continue;
+    const bs = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32 + (i % 3) * 0.08, 1), borderStoneMat);
+    bs.position.set(sx, 0.1, sz);
+    bs.scale.set(1.35, 0.55, 1.1);
+    bs.rotation.y = a + 0.4;
+    bs.receiveShadow = true;
+    group.add(bs);
+  }
+
+  // --- 2. Distant Mountains & Foothill Ridges (Near-to-far atmospheric layering) ---
+  const nearMountainMat = new THREE.MeshStandardMaterial({
+    color: 0x203624,
     roughness: 0.95,
     metalness: 0.0,
   });
+  const farMountainMat = new THREE.MeshStandardMaterial({
+    color: 0x334a3c,
+    roughness: 0.96,
+    metalness: 0.0,
+  });
   const ridgeConfigs = [
-    { x: -34, z: -42, rx: 22, ry: 18, rz: 16 },
-    { x: -12, z: -46, rx: 20, ry: 22, rz: 18 },
-    { x: 14, z: -44, rx: 24, ry: 24, rz: 18 },
-    { x: 38, z: -36, rx: 22, ry: 19, rz: 18 },
-    { x: -46, z: -18, rx: 18, ry: 15, rz: 20 },
-    { x: 46, z: -14, rx: 18, ry: 16, rz: 22 },
+    { x: -34, z: -42, rx: 22, ry: 18, rz: 16, far: false },
+    { x: -12, z: -48, rx: 22, ry: 24, rz: 18, far: true },
+    { x: 14, z: -46, rx: 24, ry: 25, rz: 18, far: true },
+    { x: 38, z: -36, rx: 22, ry: 19, rz: 18, far: false },
+    { x: -46, z: -18, rx: 18, ry: 15, rz: 20, far: false },
+    { x: 46, z: -14, rx: 18, ry: 16, rz: 22, far: true },
   ];
   ridgeConfigs.forEach((rc, idx) => {
     const mGeo = new THREE.ConeGeometry(1, 1, 7 + (idx % 3));
-    const mMesh = new THREE.Mesh(mGeo, mountainMat);
+    const mMesh = new THREE.Mesh(mGeo, rc.far ? farMountainMat : nearMountainMat);
     mMesh.position.set(rc.x, rc.ry * 0.45, rc.z);
     mMesh.scale.set(rc.rx, rc.ry, rc.rz);
     mMesh.rotation.y = idx * 0.7;
@@ -139,12 +165,12 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   const cliffGroup = new THREE.Group();
   const rockMat = new THREE.MeshStandardMaterial({
     map: textures.mossStone,
-    color: 0x6f756d,
-    roughness: 0.88,
+    color: 0x5c6159,
+    roughness: 0.9,
     metalness: 0.04,
   });
   const mossCapMat = new THREE.MeshStandardMaterial({
-    color: 0x3b6930,
+    color: 0x335828,
     roughness: 0.92,
   });
 
@@ -176,13 +202,13 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   const waterTex = textures.water;
   const waterfallMat = new THREE.MeshStandardMaterial({
     map: waterTex,
-    color: 0xb8f0ff,
-    emissive: 0x1e5c6e,
-    emissiveIntensity: 0.35,
-    roughness: 0.18,
-    metalness: 0.15,
+    color: 0x93d4e3,
+    emissive: 0x164452,
+    emissiveIntensity: 0.24,
+    roughness: 0.2,
+    metalness: 0.14,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.84,
   });
   const waterfallGeo = new THREE.PlaneGeometry(3.0, 6.8, 10, 16);
   const wfPos = waterfallGeo.attributes.position;
@@ -204,11 +230,11 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   poolGeo.rotateX(-Math.PI / 2);
   const streamMat = new THREE.MeshStandardMaterial({
     map: waterTex,
-    color: 0x62bfd6,
-    roughness: 0.12,
-    metalness: 0.25,
+    color: 0x4ca1b5,
+    roughness: 0.16,
+    metalness: 0.22,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.84,
   });
   const poolMesh = new THREE.Mesh(poolGeo, streamMat);
   poolMesh.position.set(13.8, 0.04, -5.6);
@@ -239,10 +265,10 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   const mistGeo = new THREE.BufferGeometry();
   mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPositions, 3));
   const mistMat = new THREE.PointsMaterial({
-    color: 0xe6f8ff,
-    size: 0.55,
+    color: 0xdceef2,
+    size: 0.45,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.26,
     depthWrite: false,
   });
   const waterfallMist = new THREE.Points(mistGeo, mistMat);
@@ -260,14 +286,14 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
     metalness: 0.02,
   });
   const canopyMats = [
-    new THREE.MeshStandardMaterial({ color: 0x265c29, roughness: 0.82 }),
-    new THREE.MeshStandardMaterial({ color: 0x337031, roughness: 0.8 }),
-    new THREE.MeshStandardMaterial({ color: 0x428238, roughness: 0.78 }),
-    new THREE.MeshStandardMaterial({ color: 0x1e4b22, roughness: 0.85 }),
+    new THREE.MeshStandardMaterial({ color: 0x234e25, roughness: 0.86 }),
+    new THREE.MeshStandardMaterial({ color: 0x2d5e2b, roughness: 0.84 }),
+    new THREE.MeshStandardMaterial({ color: 0x396c31, roughness: 0.82 }),
+    new THREE.MeshStandardMaterial({ color: 0x1b3e1e, roughness: 0.88 }),
   ];
   const vineMat = new THREE.MeshStandardMaterial({
-    color: 0x3a6428,
-    roughness: 0.85,
+    color: 0x345824,
+    roughness: 0.88,
   });
 
   const animatedCanopies: { mesh: THREE.Object3D; phase: number; amp: number }[] = [];
@@ -426,7 +452,7 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
 
   const dummy = new THREE.Object3D();
   const tmpColor = new THREE.Color();
-  const foliagePalette = [0x245525, 0x2e682c, 0x397631, 0x1c441f, 0x458338];
+  const foliagePalette = [0x224c23, 0x2c5c2a, 0x376930, 0x1a3b1c, 0x3f7335];
 
   let placedMid = 0;
   // Cluster centers for natural grove density (dense patches + open pockets)
@@ -626,7 +652,7 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
 
   const grassInst = new THREE.InstancedMesh(bladeGeo, grassMat, grassCount);
   let gIdx = 0;
-  const grassPalette = [0x3d7a32, 0x4f8e3d, 0x2f6428, 0x679e47, 0x579642];
+  const grassPalette = [0x35692c, 0x447b35, 0x2a5624, 0x57893e, 0x4a8239];
   for (let i = 0; i < 11000 && gIdx < grassCount; i++) {
     const gx = (rand() - 0.5) * 60;
     const gz = -26 + rand() * 46;
@@ -811,11 +837,11 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   if (fallingLeafInst.instanceColor) fallingLeafInst.instanceColor.needsUpdate = true;
   group.add(fallingLeafInst);
 
-  // --- 10. Atmospheric Forest Mist, Golden Sunbeams & Night Fireflies ("Ánh sáng thêm") ---
+  // --- 10. Subtle Warm Forest Sunbeams & Night Fireflies ---
   const sunbeamMat = new THREE.MeshBasicMaterial({
-    color: 0xffe9b0,
+    color: 0xffdf9e,
     transparent: true,
-    opacity: 0.105,
+    opacity: 0.042,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
@@ -852,10 +878,10 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
   const moteMat = new THREE.PointsMaterial({
-    color: 0xfff2c6,
-    size: 0.16,
+    color: 0xffe8b0,
+    size: 0.14,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.42,
     depthWrite: false,
   });
   const motePoints = new THREE.Points(moteGeo, moteMat);
@@ -898,9 +924,9 @@ export function buildForestWorld(textures: TextureLibrary): ForestWorld {
       waterTex.offset.y -= delta * 0.72;
 
       // Day/Night light beams & firefly crossfade
-      const targetBeamOp = isNightMode ? 0.015 : 0.105;
+      const targetBeamOp = isNightMode ? 0.01 : 0.042;
       sunbeamMat.opacity = THREE.MathUtils.lerp(sunbeamMat.opacity, targetBeamOp, Math.min(1, delta * 3));
-      const targetMoteOp = isNightMode ? 0.25 : 0.65;
+      const targetMoteOp = isNightMode ? 0.2 : 0.42;
       moteMat.opacity = THREE.MathUtils.lerp(moteMat.opacity, targetMoteOp, Math.min(1, delta * 3));
       const targetFireflyOp = isNightMode ? 0.78 + Math.sin(elapsed * 3.2) * 0.16 : 0;
       fireflyMat.opacity = THREE.MathUtils.lerp(fireflyMat.opacity, targetFireflyOp, Math.min(1, delta * 3));

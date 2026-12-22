@@ -1,21 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, DoorOpen, Hand, Moon, Pause, Sun, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Camera, ChevronDown, DoorOpen, FileDown, Hand, Moon, Pause, Sun, Volume2, VolumeX } from 'lucide-react';
 import { soundManager } from './engine/audio';
 import { GuideModal } from './components/GuideModal';
 import { NpcSpeechOverlay, NpcSpeechOverlayHandle } from './components/NpcSpeechOverlay';
 import { PauseModal } from './components/PauseModal';
 import { QuizModal } from './components/QuizModal';
+import { ReportModal } from './components/ReportModal';
 import { TouchDpad } from './components/TouchDpad';
 import { VictoryOverlay } from './components/VictoryOverlay';
 import { QUESTION_BY_ID } from './data/questions';
 import { GameSceneController } from './engine/GameScene';
 import {
+  CameraViewMode,
   CulturalQuestion,
   DirectionInput,
   ExhibitId,
   GameZone,
   NearbyExhibit,
 } from './types/game';
+
+const CAMERA_MODE_OPTIONS: Array<{ id: CameraViewMode; label: string }> = [
+  { id: 'overview', label: 'Toàn cảnh' },
+  { id: 'fps', label: 'Góc nhìn thứ nhất' },
+  { id: 'tps', label: 'Theo nhân vật' },
+  { id: 'closeup', label: 'Cận cảnh hiện vật' },
+];
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -29,30 +38,46 @@ export default function App() {
   const [activeQuestion, setActiveQuestion] = useState<CulturalQuestion | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [isNight, setIsNight] = useState(false);
+  const [cameraMode, setCameraMode] = useState<CameraViewMode>('tps');
+  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
+  const cameraMenuRef = useRef<HTMLDivElement | null>(null);
   const [isMuted, setIsMuted] = useState(() => soundManager.isMuted());
   const [volume, setVolume] = useState(() => soundManager.getVolume());
   const [webglLost, setWebglLost] = useState(false);
 
   const doorUnlocked = completedIds.includes('door');
 
-  // Unlock AudioContext on very first user touch/click/keydown and start BGM + opening gong once intro closes
+  // Unlock AudioContext on first user gesture, auto-resume on tab focus/visibility, and start BGM after intro
   useEffect(() => {
+    const win = window as unknown as { __sacmauIntroClosed?: boolean };
+
     const handleUnlock = () => {
       soundManager.unlock();
+      if (win.__sacmauIntroClosed) {
+        soundManager.startGameAudio(false);
+      }
     };
 
     const handleIntroClosed = () => {
       soundManager.startGameAudio(true);
     };
 
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        soundManager.resume();
+      }
+    };
+
     window.addEventListener('pointerdown', handleUnlock, { capture: true });
     window.addEventListener('touchstart', handleUnlock, { capture: true });
     window.addEventListener('keydown', handleUnlock, { capture: true });
     window.addEventListener('sacmau:intro-closed', handleIntroClosed);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
 
-    const win = window as unknown as { __sacmauIntroClosed?: boolean };
     if (win.__sacmauIntroClosed) {
       soundManager.startGameAudio(true);
     }
@@ -62,9 +87,23 @@ export default function App() {
       window.removeEventListener('touchstart', handleUnlock, { capture: true });
       window.removeEventListener('keydown', handleUnlock, { capture: true });
       window.removeEventListener('sacmau:intro-closed', handleIntroClosed);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
       soundManager.dispose();
     };
   }, []);
+
+  // Close 3D view dropdown when tapping outside
+  useEffect(() => {
+    if (!cameraMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (cameraMenuRef.current && !cameraMenuRef.current.contains(e.target as Node)) {
+        setCameraMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [cameraMenuOpen]);
 
   // Mount Three.js scene once
   useEffect(() => {
@@ -77,6 +116,9 @@ export default function App() {
         setCurrentAreaName(snap.currentAreaName);
         setNearbyExhibit(snap.nearbyExhibit);
       },
+      onZoneChange: (nextZone) => {
+        soundManager.setZone(nextZone);
+      },
       onNpcBubblesUpdate: (bubbles) => {
         bubblesRef.current?.updateBubbles(bubbles);
       },
@@ -84,6 +126,7 @@ export default function App() {
     });
 
     engineRef.current = controller;
+    soundManager.setZone('forest');
 
     return () => {
       controller.dispose();
@@ -93,8 +136,8 @@ export default function App() {
 
   // Sync pause & modal state to 3D engine
   useEffect(() => {
-    engineRef.current?.setPaused(isPaused || showGuide);
-  }, [isPaused, showGuide]);
+    engineRef.current?.setPaused(isPaused || showGuide || showReport);
+  }, [isPaused, showGuide, showReport]);
 
   useEffect(() => {
     engineRef.current?.setModalOpen(activeQuestion !== null);
@@ -107,6 +150,13 @@ export default function App() {
     setIsNight(next);
     engineRef.current?.setDayNightMode(next);
     soundManager.setNight(next);
+  };
+
+  const handleSelectCameraMode = (mode: CameraViewMode) => {
+    soundManager.playClickSfx();
+    setCameraMode(mode);
+    engineRef.current?.setCameraMode(mode);
+    setCameraMenuOpen(false);
   };
 
   const toggleMute = () => {
@@ -204,7 +254,9 @@ export default function App() {
         }
       }
       if (e.key === 'Escape') {
-        if (showGuide) {
+        if (showReport) {
+          setShowReport(false);
+        } else if (showGuide) {
           setShowGuide(false);
         } else if (activeQuestion) {
           handleCloseQuestion();
@@ -238,7 +290,7 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [activeQuestion, nearbyExhibit, isPaused, showGuide, isCompleted, openNearbyExhibit, handleCloseQuestion]);
+  }, [activeQuestion, nearbyExhibit, isPaused, showGuide, showReport, isCompleted, openNearbyExhibit, handleCloseQuestion]);
 
   const handleAnalogChange = useCallback((x: number, z: number) => {
     engineRef.current?.setAnalogInput(x, z);
@@ -268,6 +320,11 @@ export default function App() {
     soundManager.setNight(false);
     soundManager.playIntroGong();
     engineRef.current?.resetGame();
+  }, []);
+
+  const handleOpenWordReport = useCallback(() => {
+    soundManager.playClickSfx();
+    setShowReport(true);
   }, []);
 
   return (
@@ -308,6 +365,54 @@ export default function App() {
           </div>
 
           <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            {/* Compact 3D Camera Mode Switcher */}
+            <div ref={cameraMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playClickSfx();
+                  setCameraMenuOpen((prev) => !prev);
+                }}
+                aria-expanded={cameraMenuOpen}
+                aria-label="Chọn góc nhìn 3D"
+                title="Chọn góc nhìn 3D"
+                className="flex h-10 items-center gap-1.5 rounded-xl border border-amber-200/20 bg-[#16100c]/88 px-2.5 text-sm font-medium text-stone-100 shadow-lg transition-colors hover:bg-[#261c15] focus-visible:outline-2 focus-visible:outline-amber-400 whitespace-nowrap sm:px-3"
+              >
+                <Camera className="h-4 w-4 text-amber-300" />
+                <span className="hidden md:inline">Góc nhìn 3D</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-stone-400 transition-transform ${
+                    cameraMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {cameraMenuOpen && (
+                <div className="absolute right-0 top-12 z-30 w-48 overflow-hidden rounded-xl border border-amber-200/25 bg-[#16100c]/95 p-1.5 shadow-2xl backdrop-blur-md">
+                  {CAMERA_MODE_OPTIONS.map((opt) => {
+                    const active = cameraMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectCameraMode(opt.id)}
+                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors sm:text-sm ${
+                          active
+                            ? 'bg-amber-400/20 text-amber-200'
+                            : 'text-stone-200 hover:bg-white/10'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {active && (
+                          <span className="h-2 w-2 rounded-full bg-amber-400" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={toggleDayNight}
@@ -344,6 +449,17 @@ export default function App() {
                 className="h-1.5 w-14 cursor-pointer appearance-none rounded-full bg-stone-700 accent-amber-400 sm:w-20"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={handleOpenWordReport}
+              aria-label="Mở trang tải file Word tổng hợp"
+              title="Tải file Word (.docx) hoặc sao chép dán vào Word"
+              className="flex h-10 items-center gap-1.5 rounded-xl border border-amber-300/35 bg-amber-400 px-3 text-sm font-semibold text-stone-950 shadow-lg transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-white whitespace-nowrap"
+            >
+              <FileDown className="h-4 w-4 shrink-0" />
+              <span>Tải Word</span>
+            </button>
 
             <button
               type="button"
@@ -426,6 +542,9 @@ export default function App() {
 
       {/* Guide Modal */}
       {showGuide && <GuideModal onClose={() => setShowGuide(false)} />}
+
+      {/* Word Report Modal */}
+      {showReport && <ReportModal onClose={() => setShowReport(false)} />}
 
       {/* Pause Modal */}
       {isPaused && !isCompleted && (
