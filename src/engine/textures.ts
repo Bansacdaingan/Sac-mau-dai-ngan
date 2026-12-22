@@ -431,26 +431,41 @@ export function createTextureLibrary(maxAnisotropy = 4): TextureLibrary {
 
   // 10 & 11. Real documentary brocade photo textures loaded via THREE.TextureLoader (no procedural overdraw)
   const textureLoader = new THREE.TextureLoader();
-  const brocadeAspects: { jrai?: number; xodang?: number } = {};
+  const brocadeAspects: { jrai: number; xodang: number } = {
+    jrai: 896 / 1200,
+    xodang: 896 / 1008,
+  };
   const brocadeCallbacks: {
     jrai: Array<(aspect: number) => void>;
     xodang: Array<(aspect: number) => void>;
   } = { jrai: [], xodang: [] };
 
   const loadRealBrocade = (url: string, key: 'jrai' | 'xodang'): THREE.Texture => {
-    const tex = textureLoader.load(url, (loaded) => {
-      const img = loaded.image as { width?: number; height?: number } | undefined;
-      if (img && img.width && img.height) {
-        const aspect = img.width / img.height;
-        brocadeAspects[key] = aspect;
-        brocadeCallbacks[key].forEach((cb) => cb(aspect));
+    const tex = textureLoader.load(
+      url,
+      (loaded) => {
+        const img = loaded.image as { width?: number; height?: number } | undefined;
+        if (img && img.width && img.height) {
+          const aspect = img.width / img.height;
+          brocadeAspects[key] = aspect;
+          brocadeCallbacks[key].forEach((cb) => cb(aspect));
+        }
+        loaded.needsUpdate = true;
+      },
+      undefined,
+      (err) => {
+        console.warn('Failed to load brocade texture from ' + url, err);
       }
-    });
+    );
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.repeat.set(1, 1);
     tex.anisotropy = maxAnisotropy;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
     return register(tex);
   };
 
