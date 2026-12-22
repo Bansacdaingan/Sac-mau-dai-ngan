@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Camera, ChevronDown, DoorOpen, FileDown, Hand, Moon, Pause, Sun, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Camera, ChevronDown, DoorOpen, Hand, Moon, Pause, Sun, Volume2, VolumeX } from 'lucide-react';
 import { soundManager } from './engine/audio';
 import { GuideModal } from './components/GuideModal';
 import { NpcSpeechOverlay, NpcSpeechOverlayHandle } from './components/NpcSpeechOverlay';
 import { PauseModal } from './components/PauseModal';
 import { QuizModal } from './components/QuizModal';
-import { ReportModal } from './components/ReportModal';
 import { TouchDpad } from './components/TouchDpad';
 import { VictoryOverlay } from './components/VictoryOverlay';
 import { QUESTION_BY_ID } from './data/questions';
@@ -38,7 +37,6 @@ export default function App() {
   const [activeQuestion, setActiveQuestion] = useState<CulturalQuestion | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
-  const [showReport, setShowReport] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [isNight, setIsNight] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraViewMode>('tps');
@@ -136,8 +134,8 @@ export default function App() {
 
   // Sync pause & modal state to 3D engine
   useEffect(() => {
-    engineRef.current?.setPaused(isPaused || showGuide || showReport);
-  }, [isPaused, showGuide, showReport]);
+    engineRef.current?.setPaused(isPaused || showGuide);
+  }, [isPaused, showGuide]);
 
   useEffect(() => {
     engineRef.current?.setModalOpen(activeQuestion !== null);
@@ -254,9 +252,7 @@ export default function App() {
         }
       }
       if (e.key === 'Escape') {
-        if (showReport) {
-          setShowReport(false);
-        } else if (showGuide) {
+        if (showGuide) {
           setShowGuide(false);
         } else if (activeQuestion) {
           handleCloseQuestion();
@@ -290,7 +286,7 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [activeQuestion, nearbyExhibit, isPaused, showGuide, showReport, isCompleted, openNearbyExhibit, handleCloseQuestion]);
+  }, [activeQuestion, nearbyExhibit, isPaused, showGuide, isCompleted, openNearbyExhibit, handleCloseQuestion]);
 
   const handleAnalogChange = useCallback((x: number, z: number) => {
     engineRef.current?.setAnalogInput(x, z);
@@ -320,11 +316,6 @@ export default function App() {
     soundManager.setNight(false);
     soundManager.playIntroGong();
     engineRef.current?.resetGame();
-  }, []);
-
-  const handleOpenWordReport = useCallback(() => {
-    soundManager.playClickSfx();
-    setShowReport(true);
   }, []);
 
   return (
@@ -452,17 +443,6 @@ export default function App() {
 
             <button
               type="button"
-              onClick={handleOpenWordReport}
-              aria-label="Mở trang tải file Word tổng hợp"
-              title="Tải file Word (.docx) hoặc sao chép dán vào Word"
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-amber-300/35 bg-amber-400 px-3 text-sm font-semibold text-stone-950 shadow-lg transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-white whitespace-nowrap"
-            >
-              <FileDown className="h-4 w-4 shrink-0" />
-              <span>Tải Word</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => {
                 soundManager.playClickSfx();
                 setShowGuide(true);
@@ -542,9 +522,6 @@ export default function App() {
 
       {/* Guide Modal */}
       {showGuide && <GuideModal onClose={() => setShowGuide(false)} />}
-
-      {/* Word Report Modal */}
-      {showReport && <ReportModal onClose={() => setShowReport(false)} />}
 
       {/* Pause Modal */}
       {isPaused && !isCompleted && (
