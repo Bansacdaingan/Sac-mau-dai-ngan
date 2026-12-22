@@ -53,10 +53,9 @@ export default function App() {
     const win = window as unknown as { __sacmauIntroClosed?: boolean };
 
     const handleUnlock = () => {
+      if (!win.__sacmauIntroClosed) return;
       soundManager.unlock();
-      if (win.__sacmauIntroClosed) {
-        soundManager.startGameAudio(false);
-      }
+      soundManager.startGameAudio(false);
     };
 
     const handleIntroClosed = () => {
@@ -488,6 +487,20 @@ export default function App() {
                 >
                   <DoorOpen className="h-4 w-4 text-amber-300" />
                   <span>Bước vào Nhà Rông</span>
+                </button>
+              )}
+
+              {zone === 'rong_interior' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundManager.playClickSfx();
+                    engineRef.current?.stepOutOfRong();
+                  }}
+                  className="flex items-center gap-2 rounded-xl border border-amber-300/35 bg-[#1b140f]/92 px-4 py-2.5 text-sm font-medium text-amber-100 shadow-lg transition-colors hover:bg-[#2b2017] whitespace-nowrap"
+                >
+                  <DoorOpen className="h-4 w-4 text-amber-300" />
+                  <span>Bước ra sân Nhà Rông</span>
                 </button>
               )}
 

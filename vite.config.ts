@@ -27,6 +27,37 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'docx-mime-headers',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const urlPath = (req.url || '').split('?')[0];
+            if (urlPath.toLowerCase().endsWith('.docx')) {
+              const filename = path.basename(decodeURIComponent(urlPath));
+              res.setHeader(
+                'Content-Type',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+              );
+              res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+            }
+            next();
+          });
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const urlPath = (req.url || '').split('?')[0];
+            if (urlPath.toLowerCase().endsWith('.docx')) {
+              const filename = path.basename(decodeURIComponent(urlPath));
+              res.setHeader(
+                'Content-Type',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+              );
+              res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+            }
+            next();
+          });
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.

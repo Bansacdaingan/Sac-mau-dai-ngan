@@ -469,8 +469,8 @@ export function createTextureLibrary(maxAnisotropy = 4): TextureLibrary {
     return register(tex);
   };
 
-  const brocadeGiaRai = loadRealBrocade('/assets/textures/tho_cam_jrai.jpg', 'jrai');
-  const brocadeXoDang = loadRealBrocade('/assets/textures/tho_cam_xodang.jpg', 'xodang');
+  const brocadeGiaRai = loadRealBrocade(`${import.meta.env.BASE_URL}assets/textures/tho_cam_jrai.jpg`, 'jrai');
+  const brocadeXoDang = loadRealBrocade(`${import.meta.env.BASE_URL}assets/textures/tho_cam_xodang.jpg`, 'xodang');
 
   const onBrocadeAspect = (which: 'jrai' | 'xodang', cb: (aspect: number) => void) => {
     const existing = brocadeAspects[which];

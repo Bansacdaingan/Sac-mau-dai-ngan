@@ -53,7 +53,7 @@
     <div id="intro-screen">
       <video
         id="intro-video"
-        src="/assets/aistudio/gemini_generated_video_a06a2a71_06cc072b.mp4"
+        src="%BASE_URL%assets/aistudio/gemini_generated_video_a06a2a71_06cc072b.mp4"
         playsinline
         preload="auto"
       ></video>
@@ -71,15 +71,16 @@
         function closeIntro(skipped) {
           if (closed) return;
           closed = true;
+          try {
+            video.muted = true;
+            video.pause();
+          } catch (e) {}
+          introScreen.removeEventListener('pointerdown', unmuteOnInteraction);
+          window.removeEventListener('keydown', unmuteOnInteraction);
           window.__sacmauIntroClosed = true;
           window.dispatchEvent(
             new CustomEvent('sacmau:intro-closed', { detail: { skipped: Boolean(skipped) } })
           );
-          introScreen.removeEventListener('pointerdown', unmuteOnInteraction);
-          window.removeEventListener('keydown', unmuteOnInteraction);
-          try {
-            video.pause();
-          } catch (e) {}
           introScreen.style.pointerEvents = 'none';
           introScreen.style.opacity = '0';
           window.setTimeout(function () {

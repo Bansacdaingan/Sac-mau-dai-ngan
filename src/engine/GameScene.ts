@@ -334,6 +334,16 @@ export class GameSceneController {
     this.lastSnapshotKey = '';
   }
 
+  public stepOutOfRong() {
+    this.setZone('forest');
+    this.playerX = 0;
+    this.playerZ = DOOR_Z + 1.05;
+    this.playerY = FLOOR_Y;
+    this.character.root.position.set(this.playerX, this.playerY, this.playerZ);
+    this.character.setYaw(0);
+    this.lastSnapshotKey = '';
+  }
+
   private computeGroundY(x: number, z: number): number {
     if (z <= STAIR_END_Z) {
       return FLOOR_Y;
@@ -462,8 +472,9 @@ export class GameSceneController {
           this.playerZ = DOOR_Z + 0.55;
         }
         // Enter Nhà Rông interior seamlessly!
-        if (this.playerZ < DOOR_Z - 0.25 && Math.abs(this.playerX) <= 1.15) {
+        if (this.playerZ < DOOR_Z - 0.2 && Math.abs(this.playerX) <= 1.25) {
           this.setZone('rong_interior');
+          this.playerZ = DOOR_Z - 0.75;
         }
       }
 
@@ -477,13 +488,14 @@ export class GameSceneController {
       this.playerZ = THREE.MathUtils.clamp(this.playerZ, -21.65, DOOR_Z + 0.4);
 
       // Front wall blocks walking forward out except through the open doorway
-      if (this.playerZ > DOOR_Z - 0.45 && Math.abs(this.playerX) > 1.05) {
+      if (this.playerZ > DOOR_Z - 0.45 && Math.abs(this.playerX) > 1.25) {
         this.playerZ = DOOR_Z - 0.45;
       }
 
       // Exit back onto porch seamlessly!
-      if (this.playerZ > DOOR_Z + 0.25 && Math.abs(this.playerX) <= 1.15) {
+      if (this.playerZ > DOOR_Z + 0.15 && Math.abs(this.playerX) <= 1.25) {
         this.setZone('forest');
+        this.playerZ = DOOR_Z + 0.75;
       }
 
       this.pushOutCircles(this.rong.interiorCircleColliders);

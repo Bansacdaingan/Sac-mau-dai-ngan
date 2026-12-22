@@ -446,6 +446,32 @@ export function buildRongWorld(
   group.add(frontWallGroup);
   group.add(exteriorRoofGroup);
 
+  // Subtle floor threshold & doorway marker visible inside Nhà Rông so exit path is unmistakable
+  const exitThresholdGroup = new THREE.Group();
+  exitThresholdGroup.visible = false;
+  const exitThresholdMat = new THREE.MeshBasicMaterial({
+    color: 0xf6c465,
+    transparent: true,
+    opacity: 0.32,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const exitMatMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.9), exitThresholdMat);
+  exitMatMesh.rotation.x = -Math.PI / 2;
+  exitMatMesh.position.set(0, FLOOR_Y + 0.025, DOOR_Z - 0.35);
+  exitThresholdGroup.add(exitMatMesh);
+
+  [-1.25, 1.25].forEach((px) => {
+    const markerPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.25, 8), darkWoodMat);
+    markerPost.position.set(px, FLOOR_Y + 1.125, DOOR_Z - 0.05);
+    exitThresholdGroup.add(markerPost);
+  });
+  const markerBeam = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.14, 0.16), darkWoodMat);
+  markerBeam.position.set(0, FLOOR_Y + 2.25, DOOR_Z - 0.05);
+  exitThresholdGroup.add(markerBeam);
+  disposableMaterials.push(exitThresholdMat);
+  group.add(exitThresholdGroup);
+
   // --- Helper: Plaque & Glow Ring ---
   function createGlowRing(x: number, y: number, z: number, colorHex: number): THREE.Mesh {
     const ringGeo = new THREE.RingGeometry(0.75, 0.96, 36);
@@ -2477,6 +2503,7 @@ export function buildRongWorld(
     setInteriorMode: (inside: boolean) => {
       frontWallGroup.visible = !inside;
       exteriorRoofGroup.visible = !inside;
+      exitThresholdGroup.visible = inside;
       volumetricUniforms.uIntensity.value = inside ? 1.0 : 0.0;
       volumetricCones.forEach((c) => {
         c.visible = inside;

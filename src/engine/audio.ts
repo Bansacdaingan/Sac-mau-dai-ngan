@@ -4,11 +4,12 @@ import { GameZone } from '../types/game';
 const STORAGE_MUTED_KEY = 'sacmau_audio_muted';
 const STORAGE_VOLUME_KEY = 'sacmau_audio_volume';
 
-const GONG_INTRO_URL = '/assets/audio/gong-intro.mp3';
+const BGM_TRACK_URL = `${import.meta.env.BASE_URL}assets/audio/bgm-dai-ngan.mp3`;
+const GONG_INTRO_URL = `${import.meta.env.BASE_URL}assets/audio/gong-intro.mp3`;
 const ZONE_BGM_OUTDOOR = 0.85;
 const ZONE_BGM_INDOOR = 0.45;
 
-type SfxChannel = 'click' | 'feedback' | 'gong' | 'victory';
+type SfxChannel = 'click' | 'feedback' | 'door' | 'gong' | 'victory';
 
 interface ChannelHandle {
   stop: (now: number) => void;
@@ -56,9 +57,15 @@ export class SoundManager {
   private padStarted = false;
   private crackleBuffer: AudioBuffer | null = null;
 
-  // Optional external intro gong SFX buffer + fallback
+  // Optional external BGM soundtrack & intro gong SFX buffers + fallbacks
+  private bgmBuffer: AudioBuffer | null = null;
+  private bgmLoadState: 'idle' | 'loading' | 'loaded' | 'fallback' = 'idle';
+  private bgmTrackSource: AudioBufferSourceNode | null = null;
+  private bgmTrackGain: GainNode | null = null;
+
   private gongBuffer: AudioBuffer | null = null;
   private gongLoadState: 'idle' | 'loading' | 'loaded' | 'fallback' = 'idle';
+  private gongPlayPendingAfterLoad = false;
 
   private muted: boolean = readStoredMuted();
   private volume: number = readStoredVolume();
@@ -140,10 +147,15 @@ export class SoundManager {
       this.sfxBusGain.gain.value = 0.92;
       this.sfxBusGain.connect(this.masterGain);
 
+      this.bgmTrackGain = ctx.createGain();
+      this.bgmTrackGain.gain.value = 0.0;
+      this.bgmTrackGain.connect(this.bgmBusGain);
+
       if (ctx.state === 'suspended') {
         void ctx.resume().catch(() => {});
       }
 
+      void this.preloadBgmTrack();
       void this.preloadIntroGong();
       return ctx;
     } catch {
@@ -239,22 +251,119 @@ export class SoundManager {
 
   private ensureInfiniteBgmRunning() {
     if (!this.ctx) return;
+    if (this.bgmLoadState === 'idle') {
+      void this.preloadBgmTrack();
+    }
+    if (this.gongLoadState === 'idle') {
+      void this.preloadIntroGong();
+    }
     this.initContinuousWindBrook();
-    this.startWarmPadSynth();
     this.initCrackleBuffer();
-    this.startMelodyScheduler();
-    this.startDistantGongScheduler();
+    if (this.bgmLoadState === 'loaded' && this.bgmBuffer) {
+      this.startBgmTrackLoop();
+    } else {
+      this.startWarmPadSynth();
+      this.startMelodyScheduler();
+      this.startDistantGongScheduler();
+    }
     this.startNightAmbienceInterval();
+  }
+
+  private async preloadBgmTrack() {
+    if (this.bgmLoadState !== 'idle' || !this.ctx) return;
+    const targetCtx = this.ctx;
+    this.bgmLoadState = 'loading';
+    try {
+      const response = await fetch(BGM_TRACK_URL);
+      if (!response.ok || this.ctx !== targetCtx) {
+        if (this.ctx === targetCtx) this.bgmLoadState = 'fallback';
+        return;
+      }
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html') || contentType.includes('application/json')) {
+        if (this.ctx === targetCtx) this.bgmLoadState = 'fallback';
+        return;
+      }
+      const arrayBuffer = await response.arrayBuffer();
+      if (!arrayBuffer || arrayBuffer.byteLength < 256 || this.ctx !== targetCtx) {
+        if (this.ctx === targetCtx) this.bgmLoadState = 'fallback';
+        return;
+      }
+      const decoded = await targetCtx.decodeAudioData(arrayBuffer);
+      if (this.ctx !== targetCtx) return;
+      this.bgmBuffer = decoded;
+      this.bgmLoadState = 'loaded';
+      if (this.gameAudioStarted) {
+        this.startBgmTrackLoop();
+      }
+    } catch {
+      if (this.ctx === targetCtx) {
+        this.bgmLoadState = 'fallback';
+        if (this.gameAudioStarted) {
+          this.startWarmPadSynth();
+          this.startMelodyScheduler();
+          this.startDistantGongScheduler();
+        }
+      }
+    }
+  }
+
+  private startBgmTrackLoop() {
+    if (!this.ctx || !this.bgmTrackGain || !this.bgmBuffer || this.bgmTrackSource) return;
+    try {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.bgmBuffer;
+      src.loop = true;
+      src.connect(this.bgmTrackGain);
+      const now = this.ctx.currentTime;
+      src.start(now);
+      this.bgmTrackSource = src;
+
+      // Smooth fade-in of real soundtrack & fade-out of fallback synth melody/pad so they never clash
+      this.bgmTrackGain.gain.cancelScheduledValues(now);
+      this.bgmTrackGain.gain.setValueAtTime(Math.max(0.001, this.bgmTrackGain.gain.value), now);
+      this.bgmTrackGain.gain.linearRampToValueAtTime(0.68, now + 1.2);
+
+      if (this.padGain) {
+        this.padGain.gain.cancelScheduledValues(now);
+        this.padGain.gain.setTargetAtTime(0.0, now, 0.6);
+      }
+      if (this.melodyGain) {
+        this.melodyGain.gain.cancelScheduledValues(now);
+        this.melodyGain.gain.setTargetAtTime(0.0, now, 0.6);
+      }
+      if (this.gongBgmGain) {
+        this.gongBgmGain.gain.cancelScheduledValues(now);
+        this.gongBgmGain.gain.setTargetAtTime(0.0, now, 0.6);
+      }
+      if (this.musicTimerId !== null) {
+        window.clearTimeout(this.musicTimerId);
+        this.musicTimerId = null;
+      }
+      if (this.gongTimerId !== null) {
+        window.clearTimeout(this.gongTimerId);
+        this.gongTimerId = null;
+      }
+      if (this.windGain) {
+        this.windGain.gain.cancelScheduledValues(now);
+        this.windGain.gain.setTargetAtTime(0.11, now, 0.6);
+      }
+    } catch {
+      this.bgmTrackSource = null;
+    }
   }
 
   /**
    * Smoothly adapts BGM volume between outdoor courtyard (~0.85) and Rumah Rông interior (~0.45)
-   * without stopping playback, and ensures AudioContext stays awake.
+   * without stopping playback or prematurely creating AudioContext before user interaction.
    */
   public setZone(nextZone: GameZone) {
     this.zone = nextZone;
-    this.resume();
-    if (!this.ctx || !this.bgmZoneGain) return;
+    if (!this.ctx) return;
+    if (this.gameAudioStarted && this.ctx.state === 'suspended') {
+      void this.ctx.resume().then(() => this.onContextResumed()).catch(() => {});
+    }
+    if (!this.bgmZoneGain) return;
 
     const now = this.ctx.currentTime;
     this.bgmZoneGain.gain.cancelScheduledValues(now);
@@ -263,27 +372,40 @@ export class SoundManager {
 
   private async preloadIntroGong() {
     if (this.gongLoadState !== 'idle' || !this.ctx) return;
+    const targetCtx = this.ctx;
     this.gongLoadState = 'loading';
     try {
       const response = await fetch(GONG_INTRO_URL);
-      if (!response.ok) {
-        this.gongLoadState = 'fallback';
+      if (!response.ok || this.ctx !== targetCtx) {
+        if (this.ctx === targetCtx) this.gongLoadState = 'fallback';
         return;
       }
       const contentType = (response.headers.get('content-type') || '').toLowerCase();
       if (contentType.includes('text/html') || contentType.includes('application/json')) {
-        this.gongLoadState = 'fallback';
+        if (this.ctx === targetCtx) this.gongLoadState = 'fallback';
         return;
       }
       const arrayBuffer = await response.arrayBuffer();
-      if (!arrayBuffer || arrayBuffer.byteLength < 256 || !this.ctx) {
-        this.gongLoadState = 'fallback';
+      if (!arrayBuffer || arrayBuffer.byteLength < 256 || this.ctx !== targetCtx) {
+        if (this.ctx === targetCtx) this.gongLoadState = 'fallback';
         return;
       }
-      this.gongBuffer = await this.ctx.decodeAudioData(arrayBuffer);
+      const decoded = await targetCtx.decodeAudioData(arrayBuffer);
+      if (this.ctx !== targetCtx) return;
+      this.gongBuffer = decoded;
       this.gongLoadState = 'loaded';
+      if (this.gongPlayPendingAfterLoad) {
+        this.gongPlayPendingAfterLoad = false;
+        this.playIntroGong();
+      }
     } catch {
-      this.gongLoadState = 'fallback';
+      if (this.ctx === targetCtx) {
+        this.gongLoadState = 'fallback';
+        if (this.gongPlayPendingAfterLoad) {
+          this.gongPlayPendingAfterLoad = false;
+          this.playIntroGong();
+        }
+      }
     }
   }
 
@@ -490,7 +612,7 @@ export class SoundManager {
     const pentatonicNotes = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25];
 
     const scheduleNext = () => {
-      if (!this.gameAudioStarted) return;
+      if (!this.gameAudioStarted || this.bgmTrackSource) return;
       const delayMs = 950 + Math.random() * 1450;
       this.musicTimerId = window.setTimeout(() => {
         this.musicTimerId = null;
@@ -575,7 +697,7 @@ export class SoundManager {
     if (this.gongTimerId !== null) return;
 
     const scheduleNextGong = () => {
-      if (!this.gameAudioStarted) return;
+      if (!this.gameAudioStarted || this.bgmTrackSource) return;
       const delayMs = this.isNight ? 4800 + Math.random() * 2600 : 7200 + Math.random() * 3800;
       this.gongTimerId = window.setTimeout(() => {
         this.gongTimerId = null;
@@ -741,6 +863,10 @@ export class SoundManager {
   public playIntroGong() {
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxBusGain || this.muted || this.volume <= 0) return;
+    if (this.gongLoadState === 'loading') {
+      this.gongPlayPendingAfterLoad = true;
+      return;
+    }
     if (!this.canTriggerChannel('gong', 180)) return;
 
     const now = ctx.currentTime;
@@ -942,7 +1068,7 @@ export class SoundManager {
   public playDoorOpenChime() {
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxBusGain || this.muted || this.volume <= 0) return;
-    if (!this.canTriggerChannel('feedback', 180)) return;
+    if (!this.canTriggerChannel('door', 180)) return;
 
     const now = ctx.currentTime;
     const channelGain = ctx.createGain();
@@ -967,7 +1093,7 @@ export class SoundManager {
       oscs.push(osc);
     });
 
-    this.registerChannel('feedback', (t) => {
+    this.registerChannel('door', (t) => {
       channelGain.gain.cancelScheduledValues(t);
       channelGain.gain.setTargetAtTime(0.0001, t, 0.015);
       for (const o of oscs) {
@@ -1046,6 +1172,7 @@ export class SoundManager {
     this.lastChannelTime.clear();
 
     try {
+      this.bgmTrackSource?.stop();
       this.windSource?.stop();
       this.windLfoOsc?.stop();
       this.padLfoOsc?.stop();
@@ -1069,6 +1196,13 @@ export class SoundManager {
     this.masterGain = null;
     this.bgmBusGain = null;
     this.bgmZoneGain = null;
+    this.bgmTrackGain = null;
+    this.bgmTrackSource = null;
+    this.bgmBuffer = null;
+    this.bgmLoadState = 'idle';
+    this.gongBuffer = null;
+    this.gongLoadState = 'idle';
+    this.gongPlayPendingAfterLoad = false;
     this.windGain = null;
     this.padGain = null;
     this.melodyGain = null;
